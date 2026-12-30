@@ -10,9 +10,10 @@ import { svgToPng, downloadLottie } from './browser/export.js';
 import { generateLottie } from './lib/lottie.js';
 import {
     createPaths, getActivePath, addPath, forkPath, deletePath,
-    selectPath, toggleElement, removeElementAt, clearActivePath
+    selectPath, toggleElement, removeElementAt, clearActivePath,
+    getHold, setHold, setRepeat, setTotalMs
 } from './lib/paths.js';
-import { buildTimeline } from './lib/timeline.js';
+import { buildTimeline, litMs, timelineAt } from './lib/timeline.js';
 
 // =============================================================================
 // State
@@ -55,26 +56,12 @@ const previewBtn = document.getElementById('preview-btn');
 const downloadBtn = document.getElementById('download-btn');
 const stopBtn = document.getElementById('stop-btn');
 const clearPathBtn = document.getElementById('clear-path');
-const stepDurationInput = document.getElementById('step-duration');
+const repeatInput = document.getElementById('path-repeat');
+const totalTimeInput = document.getElementById('total-time');
 const elementInfo = document.getElementById('element-info');
 const fitBtn = document.getElementById('fit-btn');
 const actualBtn = document.getElementById('actual-btn');
 const loadNewBtn = document.getElementById('load-new-btn');
-
-const STEP_DURATION_DEFAULT_MS = 500;
-const STEP_DURATION_MIN_MS = 100;
-const STEP_DURATION_MAX_MS = 3000;
-
-/**
- * Read and clamp the step duration input's value, guarding against
- * NaN/empty/out-of-range values a user can type past the HTML min/max hints.
- * @returns {number}
- */
-function getStepMs() {
-    const parsed = parseInt(stepDurationInput.value, 10);
-    if (Number.isNaN(parsed)) return STEP_DURATION_DEFAULT_MS;
-    return Math.min(STEP_DURATION_MAX_MS, Math.max(STEP_DURATION_MIN_MS, parsed));
-}
 
 // =============================================================================
 // Path Management
@@ -98,8 +85,11 @@ function setPaths(next) {
  * Update the path list UI and SVG highlights
  */
 function updatePath() {
-    const { paths } = pathState;
-    const { elements, color: pathColor } = getActivePath(pathState);
+    const { paths, totalMs } = pathState;
+    const activePath = getActivePath(pathState);
+    const { elements, color: pathColor } = activePath;
+    repeatInput.value = activePath.repeat;
+    totalTimeInput.value = totalMs / 1000;
 
     // Update list with fork buttons
     pathList.innerHTML = '';
@@ -127,8 +117,6 @@ function updatePath() {
             if (isAnimating) return;
             setPaths(forkPath(pathState, i));
         });
-        li.appendChild(forkBtn);
-
         const removeBtn = document.createElement('button');
         removeBtn.className = 'remove';
         removeBtn.textContent = '×';
@@ -137,6 +125,32 @@ function updatePath() {
             setPaths(removeElementAt(pathState, i));
         });
         li.appendChild(removeBtn);
+
+        const timing = document.createElement('div');
+        timing.className = 'timing';
+        const hold = getHold(activePath, id);
+        const holdButton = (text, title, change) => {
+            const button = document.createElement('button');
+            button.textContent = text;
+            button.title = title;
+            button.setAttribute('aria-label', `${title}: ${label}`);
+            button.disabled = hold + change < 1;
+            button.addEventListener('click', () => {
+                if (isAnimating) return;
+                setPaths(setHold(pathState, id, hold + change));
+            });
+            return button;
+        };
+        const holdText = document.createElement('span');
+        holdText.className = 'hold';
+        holdText.textContent = `×${hold}`;
+        const seconds = document.createElement('span');
+        seconds.className = 'seconds';
+        seconds.textContent = `${Number((litMs(activePath, id, totalMs) / 1000).toFixed(2))}s`;
+        timing.append(
+            holdButton('−', 'Hold for less time', -1), holdText, holdButton('+', 'Hold for longer', 1), seconds, forkBtn
+        );
+        li.appendChild(timing);
 
         pathList.appendChild(li);
     });
@@ -185,6 +199,7 @@ function renderPathTabs() {
         <div class="path-tab ${p.id === activeId ? 'active' : ''}" data-path-id="${p.id}">
             <span class="color-dot" style="background: ${p.color}"></span>
             <span>Path ${p.id}</span>
+            ${p.repeat > 1 ? `<span class="path-repeat">×${p.repeat}</span>` : ''}
             ${paths.length > 1 ? `<button class="delete-path" data-path-id="${p.id}">×</button>` : ''}
         </div>
     `).join('') + `<button id="add-path-btn">+</button>`;
@@ -366,7 +381,7 @@ function loadSVGSource(svgContent) {
     dropzone.style.display = 'none';
     workspace.classList.add('active');
 
-    setPaths(createPaths());
+    setPaths(createPaths(pathState.totalMs));
 }
 
 // =============================================================================
@@ -379,12 +394,13 @@ function loadSVGSource(svgContent) {
 function startPreview() {
     if (isAnimating) return;
 
-    const timeline = buildTimeline(pathState.paths);
-    if (timeline.length === 0) return;
+    const timeline = buildTimeline(pathState.paths, pathState.totalMs);
+    if (timeline.durationMs === 0) return;
 
     isAnimating = true;
     svgPanel.classList.add('previewing');
     previewOverlay.classList.add('active');
+    repeatInput.disabled = totalTimeInput.disabled = true;
 
     // Clear selected highlights
     svgContainer.querySelectorAll('.selected').forEach(el => {
@@ -392,17 +408,19 @@ function startPreview() {
         el.style.outline = '';
     });
 
-    const stepMs = getStepMs();
-    let step = 0;
+    const startedAt = performance.now();
 
-    function animateStep() {
+    function animate() {
+        const elapsedMs = performance.now() - startedAt;
+        const { highlights, nextChangeMs } = timelineAt(timeline, elapsedMs);
+
         // Clear previous highlights
         svgContainer.querySelectorAll('.animated-highlight').forEach(el => {
             el.classList.remove('animated-highlight');
             el.style.outline = '';
         });
 
-        for (const { id, color } of timeline[step]) {
+        for (const { id, color } of highlights) {
             const elInfo = svgElements[id];
             if (!elInfo) continue;
             elInfo.element.classList.add('animated-highlight');
@@ -410,15 +428,11 @@ function startPreview() {
             elInfo.element.style.outlineOffset = '3px';
         }
 
-        // Advance to next step, looping at the end
-        step = (step + 1) % timeline.length;
-
-        if (isAnimating) {
-            animationTimer = setTimeout(animateStep, stepMs);
-        }
+        // Timers run a little late; measuring from the start keeps that from adding up
+        animationTimer = setTimeout(animate, Math.ceil(nextChangeMs - elapsedMs));
     }
 
-    animateStep();
+    animate();
 }
 
 /**
@@ -434,6 +448,7 @@ function stopPreview() {
 
     svgPanel.classList.remove('previewing');
     previewOverlay.classList.remove('active');
+    repeatInput.disabled = totalTimeInput.disabled = false;
 
     svgContainer.querySelectorAll('.animated-highlight').forEach(el => {
         el.classList.remove('animated-highlight');
@@ -469,12 +484,12 @@ async function handleDownload() {
     try {
         const background = await svgToPng(svgSource, Math.round(width), Math.round(height));
         downloadLottie(generateLottie({
-            stepMs: getStepMs(),
             fps: 30,
             width,
             height,
             background,
             paths: pathState.paths,
+            totalMs: pathState.totalMs,
             elements: svgElements
         }));
     } catch (err) {
@@ -573,6 +588,13 @@ document.addEventListener('mouseup', () => {
 });
 
 // Path controls
+repeatInput.addEventListener('change', () => {
+    setPaths(setRepeat(pathState, repeatInput.valueAsNumber));
+});
+totalTimeInput.addEventListener('change', () => {
+    setPaths(setTotalMs(pathState, totalTimeInput.valueAsNumber * 1000));
+});
+
 clearPathBtn.addEventListener('click', () => {
     if (isAnimating) return;
     setPaths(clearActivePath(pathState));

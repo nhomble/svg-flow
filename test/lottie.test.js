@@ -17,32 +17,48 @@ test('generateHighlightShapes sizes the rect with padding and returns a stroke g
     assert.deepEqual(stroke.c.k, [1, 0, 0, 1]);
 });
 
-test('generateOpacityKeyframes starts visible immediately at frame 0', () => {
-    const kfs = generateOpacityKeyframes(0, 10, 30);
-    assert.equal(kfs[0].t, 0);
-    assert.deepEqual(kfs[0].s, [100]);
+const opacity = (keyframes) => keyframes.map(({ t, s: [value] }) => [t, value]);
+
+test('a highlight lit first is visible at once, then stays dark until the loop ends', () => {
+    assert.deepEqual(opacity(generateOpacityKeyframes([{ start: 0, end: 10 }], 30)),
+        [[0, 100], [7, 100], [10, 0], [30, 0]]);
 });
 
-test('generateOpacityKeyframes fades in for later steps', () => {
-    const kfs = generateOpacityKeyframes(10, 20, 30);
-    assert.deepEqual(kfs[0].s, [0]);
-    const fadeIn = kfs.find(k => k.t === 10);
-    assert.deepEqual(fadeIn.s, [100]);
+test('a later highlight fades in just before it starts', () => {
+    assert.deepEqual(opacity(generateOpacityKeyframes([{ start: 10, end: 20 }], 30)),
+        [[0, 0], [7, 0], [10, 100], [17, 100], [20, 0], [30, 0]]);
 });
 
-test('generateOpacityKeyframes holds at 0 after fade out when before totalFrames', () => {
-    const kfs = generateOpacityKeyframes(0, 10, 30);
-    const last = kfs[kfs.length - 1];
-    assert.equal(last.t, 30);
-    assert.deepEqual(last.s, [0]);
+test('a highlight can light up several times, with keyframes strictly in order', () => {
+    const pulses = [{ start: 3, end: 6 }, { start: 9, end: 30 }, { start: 33, end: 36 }];
+    const keyframes = opacity(generateOpacityKeyframes(pulses, 36));
+    for (let i = 1; i < keyframes.length; i++) assert.ok(keyframes[i][0] > keyframes[i - 1][0], JSON.stringify(keyframes));
+    for (const { start, end } of pulses) {
+        assert.ok(keyframes.some(([t, v]) => t === start && v === 100));
+        assert.ok(keyframes.some(([t, v]) => t === end && v === 0));
+    }
 });
 
-test('createHighlightLayer names the layer with 1-indexed step', () => {
+test('pulses of any length and spacing give keyframes in order that reach full brightness', () => {
+    for (const length of [1, 2, 3, 5]) for (const gap of [1, 2, 3, 5]) {
+        const pulses = [0, 1, 2].map((i) => ({ start: 1 + i * (length + gap), end: 1 + i * (length + gap) + length }));
+        const keyframes = opacity(generateOpacityKeyframes(pulses, 40));
+        for (let i = 1; i < keyframes.length; i++) assert.ok(keyframes[i][0] > keyframes[i - 1][0], JSON.stringify(keyframes));
+        for (const { start, end } of pulses) {
+            assert.deepEqual(keyframes.find(([t]) => t === start), [start, 100]);
+            assert.deepEqual(keyframes.find(([t]) => t === end), [end, 0]);
+        }
+    }
+});
+
+test('a highlight lit across the loop point does not blink there', () => {
+    assert.deepEqual(opacity(generateOpacityKeyframes([{ start: 0, end: 30 }], 30)), [[0, 100], [30, 100]]);
+});
+
+test('createHighlightLayer is named after its element and spans the animation', () => {
     const element = { id: 'node-a', cx: 5, cy: 5, width: 10, height: 10 };
-    const layer = createHighlightLayer(element, 0, '#00ff00', 15, 30, 2);
-    assert.equal(layer.nm, 'node-a (step 1)');
-    assert.equal(layer.ind, 2);
-    assert.equal(layer.op, 30);
+    const layer = createHighlightLayer(element, [{ start: 0, end: 15 }], '#00ff00', 30, 2);
+    assert.deepEqual([layer.nm, layer.ind, layer.op], ['node-a', 2, 30]);
 });
 
 test('createBackgroundLayer references the svg background asset', () => {
@@ -51,45 +67,29 @@ test('createBackgroundLayer references the svg background asset', () => {
     assert.equal(layer.op, 30);
 });
 
-test('createHighlightLayer keeps opacity keyframes non-negative and non-decreasing with a tiny framesPerStep', () => {
-    const element = { id: 'node-a', cx: 5, cy: 5, width: 10, height: 10 };
-    const framesPerStep = 3;
-    const step = 1;
-    const totalFrames = framesPerStep * 3;
-    const layer = createHighlightLayer(element, step, '#00ff00', framesPerStep, totalFrames, 2);
-    const kfs = layer.ks.o.k;
-
-    for (const kf of kfs) {
-        assert.ok(kf.t >= 0, `keyframe t should be non-negative, got ${kf.t}`);
-    }
-    for (let i = 1; i < kfs.length; i++) {
-        assert.ok(kfs[i].t >= kfs[i - 1].t, `keyframes should be non-decreasing: ${kfs[i - 1].t} -> ${kfs[i].t}`);
-    }
-});
-
 const CONFIG = {
-    stepMs: 500,
     fps: 30,
     width: 400.4,
     height: 200,
     background: 'data:image/png;base64,AAAA',
-    paths: [{ id: 1, color: '#ff0000', elements: ['a', 'b'] }],
+    paths: [{ id: 1, color: '#ff0000', holds: {}, repeat: 1, elements: ['a', 'b'] }],
+    totalMs: 1000,
     elements: {
         a: { id: 'a', label: 'Start', cx: 100, cy: 100, width: 50, height: 40 },
         b: { id: 'b', cx: 300, cy: 100, width: 50, height: 40 }
     }
 };
 
-test('generateLottie builds one highlight per step above the background', () => {
+test('generateLottie builds one highlight per element above the background', () => {
     const lottie = generateLottie(CONFIG);
-    assert.deepEqual(lottie.layers.map((l) => l.nm), ['Start (step 1)', 'b (step 2)', 'SVG Background']);
+    assert.deepEqual(lottie.layers.map((l) => l.nm), ['Start', 'b', 'SVG Background']);
     assert.deepEqual([lottie.w, lottie.h, lottie.fr, lottie.op], [400, 200, 30, 30]);
     assert.equal(lottie.assets[0].p, CONFIG.background);
 });
 
 test('generateLottie skips elements that are not in the diagram', () => {
-    const paths = [{ id: 1, color: '#ff0000', elements: ['a', 'gone'] }];
-    assert.deepEqual(generateLottie({ ...CONFIG, paths }).layers.map((l) => l.nm), ['Start (step 1)', 'SVG Background']);
+    const paths = [{ id: 1, color: '#ff0000', holds: {}, repeat: 1, elements: ['a', 'gone'] }];
+    assert.deepEqual(generateLottie({ ...CONFIG, paths }).layers.map((l) => l.nm), ['Start', 'SVG Background']);
 });
 
 test('fitHighlight leaves room for the outline at the edge, and nothing else changes', () => {
@@ -100,4 +100,20 @@ test('fitHighlight leaves room for the outline at the edge, and nothing else cha
     assert.equal(cx - width / 2, 5.5);
     assert.equal(cx + width / 2, 100);
     assert.deepEqual([cy, height], [100, 40]);
+});
+
+test('generateLottie runs repeated paths several times without adding layers', () => {
+    const paths = [
+        { id: 1, color: '#ff0000', holds: { b: 2 }, repeat: 1, elements: ['a', 'b'] },
+        { id: 2, color: '#0000ff', holds: {}, repeat: 5, elements: ['x', 'y', 'z'] }
+    ];
+    const elements = { ...CONFIG.elements };
+    for (const id of ['x', 'y', 'z']) elements[id] = { ...elements.a, id, label: id };
+    const lottie = generateLottie({ ...CONFIG, paths, elements, totalMs: 3000 });
+    assert.equal(lottie.op, 90);
+    assert.equal(lottie.layers.length, 6);
+    const darkens = (name) => lottie.layers.find((l) => l.nm === name).ks.o.k
+        .filter((k, i, all) => k.s[0] === 0 && all[i - 1]?.s[0] === 100).map((k) => k.t);
+    assert.deepEqual(darkens('Start'), [30]);
+    assert.deepEqual(darkens('x'), [6, 24, 42, 60, 78]);
 });

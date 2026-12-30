@@ -90,9 +90,9 @@ test('a rejected paste does not stop the preview, a good one does', async ({ pag
     await expect(page.locator('#svg-panel')).not.toHaveClass(/previewing/);
 });
 
-test('pasting into the duration field does not load a diagram', async ({ page }) => {
+test('pasting into the time field does not load a diagram', async ({ page }) => {
     await loadSvg(page, fixture('matching-ratio.svg'));
-    const prevented = await page.locator('#step-duration').evaluate((input) => {
+    const prevented = await page.locator('#total-time').evaluate((input) => {
         const clipboardData = new DataTransfer();
         clipboardData.setData('text/plain', '<svg xmlns="http://www.w3.org/2000/svg"/>');
         return !input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
