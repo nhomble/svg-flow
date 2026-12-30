@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none';">
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none';">
     <title>svg-flow - SVG Flow Animator</title>
     <link rel="icon" type="image/png" href="favicon.png">
     <style>
@@ -72,11 +72,15 @@
         #svg-container {
             flex: 1;
             overflow: auto;
+            padding: 8px; /* room for highlights around shapes at the diagram's edge */
             cursor: grab;
         }
         #svg-container.panning { cursor: grabbing; }
         #svg-container svg { display: block; }
+        #svg-container > svg { overflow: clip !important; overflow-clip-margin: 8px; }
         #svg-container.fit-view svg { max-width: 100%; height: auto; }
+        /* A height in the diagram's own style would squash it when it shrinks to fit */
+        #svg-container.fit-view > svg[viewBox] { height: auto !important; }
         #svg-container.actual-size svg { max-width: none; }
         #svg-container [id] { cursor: pointer; transition: all 0.2s; }
         #svg-container [id]:hover { filter: brightness(0.95); }
@@ -282,7 +286,7 @@
         <h1>svg-flow</h1>
 
         <div id="dropzone">
-            <p>Drop SVG file here or click to browse</p>
+            <p>Drop SVG file here, click to browse, or paste SVG code</p>
             <input type="file" id="file-input" accept=".svg" hidden>
         </div>
 
@@ -292,7 +296,7 @@
                     <button id="fit-btn" class="active">Fit to View</button>
                     <button id="actual-btn">Actual Size</button>
                     <button id="load-new-btn">Load New File</button>
-                    <span style="color: #888; font-size: 12px; margin-left: 8px; align-self: center;">Drag to pan when zoomed</span>
+                    <span style="color: #888; font-size: 12px; margin-left: 8px; align-self: center;">Drag to pan when zoomed. Paste SVG code to replace diagram.</span>
                 </div>
                 <div id="svg-container" class="fit-view"></div>
                 <div id="preview-overlay">

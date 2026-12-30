@@ -1,0 +1,17 @@
+@startuml
+left to right direction
+usecase "Start" as s
+rectangle "Receive Request" as r
+hexagon "Valid?" as v
+rectangle "Process" as p
+rectangle "Reject" as j
+rectangle "Send Response" as n
+usecase "End" as e
+s --> r
+r --> v
+v --> p : Yes
+v --> j : No
+p --> n
+j --> n
+n --> e
+@enduml

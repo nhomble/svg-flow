@@ -1,0 +1,20 @@
+{
+  "size": [932,292],
+  "items": [
+    {"id":"shape-1","label":"Browser","box":[1,120,110,50]},
+    {"id":"shape-2","label":"Edge Cache","box":[181,116,120,60]},
+    {"id":"shape-3","label":"Load Balancer","box":[370,96,120,100]},
+    {"id":"shape-4","label":"App One","box":[590,40,120,50]},
+    {"id":"shape-5","label":"App Two","box":[590,201,120,50]},
+    {"id":"shape-6","label":"Session Cache","box":[821,30,110,70]},
+    {"id":"shape-7","label":"Database","box":[821,190,110,70]},
+    {"id":"arrow-1","label":"arrow-1","box":[111,142,69,7]},
+    {"id":"arrow-2","label":"miss","box":[300,142,69,7]},
+    {"id":"arrow-3","label":"arrow-3","box":[430,62,159,34]},
+    {"id":"arrow-4","label":"arrow-4","box":[430,196,159,33]},
+    {"id":"arrow-5","label":"arrow-5","box":[710,62,109,7]},
+    {"id":"arrow-6","label":"arrow-6","box":[710,222,109,7]},
+    {"id":"shape-8","label":"Autoscaling","box":[561,0,180,290]},
+    {"id":"shape-9","label":"Check expiry time","box":[181,230,120,60]}
+  ]
+}

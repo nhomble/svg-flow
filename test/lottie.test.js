@@ -1,33 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    generateLottie,
+    fitHighlight,
     generateHighlightShapes,
     generateOpacityKeyframes,
     createHighlightLayer,
-    createBackgroundLayer,
-    getElementIdAtStep
+    createBackgroundLayer
 } from '../lib/lottie.js';
-
-test('getElementIdAtStep returns the first element at step 0', () => {
-    assert.equal(getElementIdAtStep(['a', 'b', 'c'], 0), 'a');
-});
-
-test('getElementIdAtStep wraps around for a path shorter than the step count', () => {
-    const elements = ['a', 'b'];
-    assert.equal(getElementIdAtStep(elements, 2), 'a');
-    assert.equal(getElementIdAtStep(elements, 3), 'b');
-    assert.equal(getElementIdAtStep(elements, 4), 'a');
-});
-
-test('getElementIdAtStep always returns the same element for a single-element path', () => {
-    const elements = ['only'];
-    assert.equal(getElementIdAtStep(elements, 0), 'only');
-    assert.equal(getElementIdAtStep(elements, 5), 'only');
-});
-
-test('getElementIdAtStep returns undefined for an empty path', () => {
-    assert.equal(getElementIdAtStep([], 0), undefined);
-});
 
 test('generateHighlightShapes sizes the rect with padding and returns a stroke group', () => {
     const [group] = generateHighlightShapes(100, 50, '#ff0000');
@@ -85,4 +65,39 @@ test('createHighlightLayer keeps opacity keyframes non-negative and non-decreasi
     for (let i = 1; i < kfs.length; i++) {
         assert.ok(kfs[i].t >= kfs[i - 1].t, `keyframes should be non-decreasing: ${kfs[i - 1].t} -> ${kfs[i].t}`);
     }
+});
+
+const CONFIG = {
+    stepMs: 500,
+    fps: 30,
+    width: 400.4,
+    height: 200,
+    background: 'data:image/png;base64,AAAA',
+    paths: [{ id: 1, color: '#ff0000', elements: ['a', 'b'] }],
+    elements: {
+        a: { id: 'a', label: 'Start', cx: 100, cy: 100, width: 50, height: 40 },
+        b: { id: 'b', cx: 300, cy: 100, width: 50, height: 40 }
+    }
+};
+
+test('generateLottie builds one highlight per step above the background', () => {
+    const lottie = generateLottie(CONFIG);
+    assert.deepEqual(lottie.layers.map((l) => l.nm), ['Start (step 1)', 'b (step 2)', 'SVG Background']);
+    assert.deepEqual([lottie.w, lottie.h, lottie.fr, lottie.op], [400, 200, 30, 30]);
+    assert.equal(lottie.assets[0].p, CONFIG.background);
+});
+
+test('generateLottie skips elements that are not in the diagram', () => {
+    const paths = [{ id: 1, color: '#ff0000', elements: ['a', 'gone'] }];
+    assert.deepEqual(generateLottie({ ...CONFIG, paths }).layers.map((l) => l.nm), ['Start (step 1)', 'SVG Background']);
+});
+
+test('fitHighlight leaves room for the outline at the edge, and nothing else changes', () => {
+    const canvas = { width: 400, height: 200 };
+    assert.deepEqual(fitHighlight(CONFIG.elements.a, canvas), CONFIG.elements.a);
+
+    const { cx, width, cy, height } = fitHighlight({ id: 'c', cx: 50, cy: 100, width: 100, height: 40 }, canvas);
+    assert.equal(cx - width / 2, 5.5);
+    assert.equal(cx + width / 2, 100);
+    assert.deepEqual([cy, height], [100, 40]);
 });

@@ -1,0 +1,15 @@
+{
+  "size": [120,339],
+  "items": [
+    {"id":"shape-1","label":"Front End","box":[19,12,80,154]},
+    {"id":"shape-2","label":"Back End","box":[12,173,90,154]},
+    {"id":"shape-3","label":"Web UI","box":[30,44,59,36]},
+    {"id":"shape-4","label":"API Gateway","box":[27,116,64,41]},
+    {"id":"arrow-1","label":"arrow-1","box":[56,81,7,34]},
+    {"id":"shape-5","label":"Job Queue","box":[20,206,74,36]},
+    {"id":"arrow-2","label":"arrow-2","box":[54,158,7,46]},
+    {"id":"shape-6","label":"Worker One","box":[32,278,57,41]},
+    {"id":"arrow-3","label":"arrow-3","box":[56,242,7,34]},
+    {"id":"arrow-4","label":"arrow-4","box":[78,82,37,196]}
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "size": [902,522],
+  "items": [
+    {"id":"shape-1","label":"Cloud","box":[1,0,900,520]},
+    {"id":"shape-2","label":"Region East","box":[30,41,840,450]},
+    {"id":"shape-3","label":"Main Network","box":[61,80,500,380]},
+    {"id":"shape-4","label":"Public Subnet","box":[90,130,200,300]},
+    {"id":"shape-5","label":"Web Gateway","box":[130,190,120,50]},
+    {"id":"shape-6","label":"Login Service","box":[130,321,120,50]},
+    {"id":"arrow-1","label":"arrow-1","box":[187,240,7,79]},
+    {"id":"shape-7","label":"Private Subnet","box":[330,130,200,300]},
+    {"id":"shape-8","label":"Orders API","box":[371,190,120,50]},
+    {"id":"shape-9","label":"Orders Store","box":[371,316,120,70]},
+    {"id":"arrow-2","label":"arrow-2","box":[427,240,7,74]},
+    {"id":"arrow-3","label":"HTTPS","box":[251,212,119,7]},
+    {"id":"shape-10","label":"Monitoring","box":[621,80,210,380]},
+    {"id":"shape-11","label":"Metrics","box":[665,150,120,60]},
+    {"id":"shape-12","label":"Log Search","box":[665,270,120,50]},
+    {"id":"shape-13","label":"Alerts","box":[676,360,100,80]},
+    {"id":"arrow-4","label":"arrow-4","box":[722,211,7,59]},
+    {"id":"arrow-5","label":"arrow-5","box":[722,321,7,39]},
+    {"id":"arrow-6","label":"arrow-6","box":[490,177,174,38]}
+  ]
+}

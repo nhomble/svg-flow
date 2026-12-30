@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <!-- Handmade to match the structure the Excalidraw detector looks for; not a real export -->
+  <g stroke-linecap="round" transform="translate(10 10)"><path d="M0 0H60V40H0Z" stroke="black" fill="none"/></g>
+  <g stroke-linecap="round" transform="translate(200 10)"><path d="M0 0H60V40H0Z" stroke="black" fill="none"/></g>
+  <g stroke-linecap="round" id="horizontal"><path d="M75 30H190" stroke="black"/></g>
+  <g stroke-linecap="round" id="vertical"><path d="M40 60V180" stroke="black"/></g>
+  <g stroke-linecap="round" id="diagonal"><path d="M75 100L190 180" stroke="black"/></g>
+</svg>

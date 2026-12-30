@@ -1,0 +1,13 @@
+{
+  "size": [450,300],
+  "items": [
+    {"id":"arrow-1","label":"arrow-1","box":[125,82,0,104]},
+    {"id":"shape-1","label":"Client","box":[50,10,150,72]},
+    {"id":"shape-2","label":"Client","box":[50,187,150,72]},
+    {"id":"arrow-2","label":"arrow-2","box":[325,82,0,104]},
+    {"id":"shape-3","label":"Server","box":[250,10,150,72]},
+    {"id":"shape-4","label":"Server","box":[250,187,150,72]},
+    {"id":"arrow-3","label":"Hello","box":[126,102,194,27]},
+    {"id":"arrow-4","label":"Hi back","box":[130,145,194,27]}
+  ]
+}

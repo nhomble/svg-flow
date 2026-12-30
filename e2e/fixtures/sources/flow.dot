@@ -1,0 +1,4 @@
+digraph { rankdir=LR; node [shape=box];
+  start [label="Start" shape=ellipse]; receive [label="Receive Request"]; valid [label="Valid?" shape=diamond];
+  process [label="Process"]; reject [label="Reject"]; send [label="Send Response"]; end [label="End" shape=ellipse];
+  start -> receive -> valid; valid -> process [label="Yes"]; valid -> reject [label="No"]; process -> send; reject -> send; send -> end; }

@@ -1,0 +1,4 @@
+front: Front End { web: Web UI; api: "API\nGateway"; web -> api }
+back: Back End { q: Job Queue {shape: cylinder}; w: "Worker\nOne"; q -> w }
+front.api -> back.q
+back.w -> front.web: {style.stroke-dash: 3}

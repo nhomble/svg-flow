@@ -1,0 +1,48 @@
+<mxfile><diagram name="Page-1"><mxGraphModel grid="0" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+    <mxCell id="t0" value="Interface" style="swimlane;horizontal=0;startSize=30;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+      <mxGeometry x="0" y="0" width="620" height="110" as="geometry"/></mxCell>
+    <mxCell id="t0k0" value="Web Page" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t0">
+      <mxGeometry x="60" y="25" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="t0k1" value="Phone App" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t0">
+      <mxGeometry x="245" y="25" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="t0k2" value="Admin Panel" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t0">
+      <mxGeometry x="430" y="25" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="t1" value="Services" style="swimlane;horizontal=0;startSize=30;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+      <mxGeometry x="0" y="130" width="620" height="110" as="geometry"/></mxCell>
+    <mxCell id="t1k0" value="Accounts" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t1">
+      <mxGeometry x="60" y="25" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="t1k1" value="Billing" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t1">
+      <mxGeometry x="245" y="25" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="t1k2" value="Shipping" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t1">
+      <mxGeometry x="430" y="25" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="t2" value="Events" style="swimlane;horizontal=0;startSize=30;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+      <mxGeometry x="0" y="260" width="620" height="110" as="geometry"/></mxCell>
+    <mxCell id="t2k0" value="Event Bus" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="t2">
+      <mxGeometry x="60" y="25" width="490" height="60" as="geometry"/></mxCell>
+    <mxCell id="t3" value="Storage" style="swimlane;horizontal=0;startSize=30;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+      <mxGeometry x="0" y="390" width="620" height="110" as="geometry"/></mxCell>
+    <mxCell id="t3k0" value="User Data" style="shape=cylinder3;boundedLbl=1;size=12;whiteSpace=wrap;html=1;" vertex="1" parent="t3">
+      <mxGeometry x="60" y="20" width="120" height="70" as="geometry"/></mxCell>
+    <mxCell id="t3k1" value="Invoices" style="shape=cylinder3;boundedLbl=1;size=12;whiteSpace=wrap;html=1;" vertex="1" parent="t3">
+      <mxGeometry x="245" y="20" width="120" height="70" as="geometry"/></mxCell>
+    <mxCell id="t3k2" value="File Archive" style="shape=cylinder3;boundedLbl=1;size=12;whiteSpace=wrap;html=1;" vertex="1" parent="t3">
+      <mxGeometry x="430" y="20" width="120" height="70" as="geometry"/></mxCell>
+    <mxCell id="a0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t0k0" target="t1k0">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="b0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.1224;entryY=0;" edge="1" parent="1" source="t1k0" target="t2k0">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="c0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1224;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t2k0" target="t3k0">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="a1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t0k1" target="t1k1">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="b1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5000;entryY=0;" edge="1" parent="1" source="t1k1" target="t2k0">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="c1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5000;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t2k0" target="t3k1">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="a2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t0k2" target="t1k2">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="b2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.8776;entryY=0;" edge="1" parent="1" source="t1k2" target="t2k0">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="c2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.8776;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t2k0" target="t3k2">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>

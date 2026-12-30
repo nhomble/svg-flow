@@ -4,16 +4,22 @@
  * @module app
  */
 
-import { detectElements, getDetectorName, parseViewBox } from './detectors/index.js';
-import { blendColors, PATH_COLORS } from './lib/colors.js';
-import { generateLottie, downloadLottie, getElementIdAtStep } from './lib/lottie.js';
+import { detectElements, elementAtClick, parseViewBox } from './detectors/index.js';
+import { blendColors } from './lib/colors.js';
+import { svgToPng, downloadLottie } from './browser/export.js';
+import { generateLottie } from './lib/lottie.js';
+import {
+    createPaths, getActivePath, addPath, forkPath, deletePath,
+    selectPath, toggleElement, removeElementAt, clearActivePath
+} from './lib/paths.js';
+import { buildTimeline } from './lib/timeline.js';
 
 // =============================================================================
 // State
 // =============================================================================
 
-/** @type {string|null} Base64-encoded original SVG for Lottie export */
-let svgBase64Clean = null;
+/** @type {string|null} Original SVG source, for export */
+let svgSource = null;
 
 /** @type {Object.<string, ElementInfo>} Map of element ID to element info */
 let svgElements = {};
@@ -24,25 +30,12 @@ let isAnimating = false;
 /** @type {number|null} Currently scheduled animation timer ID */
 let animationTimer = null;
 
-/**
- * Animation path
- * @typedef {Object} AnimationPath
- * @property {number} id - Unique path identifier
- * @property {string} color - Hex color for this path
- * @property {string[]} elements - Element IDs in animation order
- */
-
-/** @type {AnimationPath[]} All animation paths */
-let paths = [{ id: 1, color: PATH_COLORS[0], elements: [] }];
-
-/** @type {number} Currently selected path ID */
-let activePathId = 1;
-
-/** @type {number} Next path ID to assign */
-let nextPathId = 2;
+/** @type {import('./lib/paths.js').PathState} Animation paths; change only through setPaths */
+let pathState = createPaths();
 
 // Pan state
 let isPanning = false;
+let dragged = false; // the current press moved, so its click ends a pan
 let panStart = { x: 0, y: 0 };
 let scrollStart = { x: 0, y: 0 };
 
@@ -88,102 +81,11 @@ function getStepMs() {
 // =============================================================================
 
 /**
- * Get the currently active animation path
- * @returns {AnimationPath|undefined}
+ * Replace the animation paths and redraw everything that shows them
+ * @param {import('./lib/paths.js').PathState} next
  */
-function getActivePath() {
-    return paths.find(p => p.id === activePathId);
-}
-
-/**
- * Get the next color from the palette for a new path
- * @returns {string} Hex color
- */
-function getNextColor() {
-    return PATH_COLORS[(nextPathId - 1) % PATH_COLORS.length];
-}
-
-/**
- * Toggle an element's presence in the active path
- * @param {string} id - Element ID
- */
-function toggleElement(id) {
-    const path = getActivePath();
-    if (!path) return;
-
-    const idx = path.elements.indexOf(id);
-    if (idx >= 0) {
-        path.elements.splice(idx, 1);
-    } else {
-        path.elements.push(id);
-    }
-    updatePath();
-}
-
-/**
- * Remove an element from the active path by index
- * @param {number} idx - Index in the path's element array
- */
-function removeFromPath(idx) {
-    const path = getActivePath();
-    if (path) {
-        path.elements.splice(idx, 1);
-        updatePath();
-    }
-}
-
-/**
- * Fork a new path starting from an element in the current path
- * @param {number} idx - Index of the element to fork from
- */
-function forkFromElement(idx) {
-    const path = getActivePath();
-    if (!path) return;
-
-    const elementId = path.elements[idx];
-    const newColor = getNextColor();
-
-    const newPath = {
-        id: nextPathId++,
-        color: newColor,
-        elements: [elementId]
-    };
-    paths.push(newPath);
-
-    activePathId = newPath.id;
-    renderPathTabs();
-    updatePath();
-}
-
-/**
- * Add a new empty animation path
- */
-function addNewPath() {
-    const newColor = getNextColor();
-    const newPath = {
-        id: nextPathId++,
-        color: newColor,
-        elements: []
-    };
-    paths.push(newPath);
-    activePathId = newPath.id;
-    renderPathTabs();
-    updatePath();
-}
-
-/**
- * Delete an animation path
- * @param {number} pathId - ID of path to delete
- */
-function deletePath(pathId) {
-    if (paths.length <= 1) return;
-
-    paths = paths.filter(p => p.id !== pathId);
-
-    if (activePathId === pathId) {
-        activePathId = paths[0].id;
-    }
-
+function setPaths(next) {
+    pathState = next;
     renderPathTabs();
     updatePath();
 }
@@ -196,9 +98,8 @@ function deletePath(pathId) {
  * Update the path list UI and SVG highlights
  */
 function updatePath() {
-    const path = getActivePath();
-    const elements = path ? path.elements : [];
-    const pathColor = path ? path.color : '#6c63ff';
+    const { paths } = pathState;
+    const { elements, color: pathColor } = getActivePath(pathState);
 
     // Update list with fork buttons
     pathList.innerHTML = '';
@@ -213,8 +114,9 @@ function updatePath() {
 
         const name = document.createElement('span');
         name.className = 'name';
-        name.setAttribute('title', id);
-        name.textContent = id;
+        const label = svgElements[id]?.label ?? id;
+        name.setAttribute('title', label);
+        name.textContent = label;
         li.appendChild(name);
 
         const forkBtn = document.createElement('button');
@@ -223,7 +125,7 @@ function updatePath() {
         forkBtn.textContent = 'fork';
         forkBtn.addEventListener('click', () => {
             if (isAnimating) return;
-            forkFromElement(i);
+            setPaths(forkPath(pathState, i));
         });
         li.appendChild(forkBtn);
 
@@ -232,7 +134,7 @@ function updatePath() {
         removeBtn.textContent = '×';
         removeBtn.addEventListener('click', () => {
             if (isAnimating) return;
-            removeFromPath(i);
+            setPaths(removeElementAt(pathState, i));
         });
         li.appendChild(removeBtn);
 
@@ -259,7 +161,7 @@ function updatePath() {
         const elInfo = svgElements[id];
         if (elInfo) {
             const blendedColor = blendColors(colors);
-            const isInActivePath = getActivePath()?.elements.includes(id);
+            const isInActivePath = elements.includes(id);
 
             elInfo.element.classList.add('selected');
             const width = isInActivePath ? '3px' : '2px';
@@ -278,8 +180,9 @@ function updatePath() {
  * Render the path tabs UI
  */
 function renderPathTabs() {
+    const { paths, activeId } = pathState;
     pathTabs.innerHTML = paths.map(p => `
-        <div class="path-tab ${p.id === activePathId ? 'active' : ''}" data-path-id="${p.id}">
+        <div class="path-tab ${p.id === activeId ? 'active' : ''}" data-path-id="${p.id}">
             <span class="color-dot" style="background: ${p.color}"></span>
             <span>Path ${p.id}</span>
             ${paths.length > 1 ? `<button class="delete-path" data-path-id="${p.id}">×</button>` : ''}
@@ -291,9 +194,7 @@ function renderPathTabs() {
         tab.addEventListener('click', (e) => {
             if (isAnimating) return;
             if (e.target.classList.contains('delete-path')) return;
-            activePathId = parseInt(tab.dataset.pathId);
-            renderPathTabs();
-            updatePath();
+            setPaths(selectPath(pathState, parseInt(tab.dataset.pathId)));
         });
     });
 
@@ -302,7 +203,7 @@ function renderPathTabs() {
         btn.addEventListener('click', (e) => {
             if (isAnimating) return;
             e.stopPropagation();
-            deletePath(parseInt(btn.dataset.pathId));
+            setPaths(deletePath(pathState, parseInt(btn.dataset.pathId)));
         });
     });
 
@@ -311,26 +212,27 @@ function renderPathTabs() {
     if (addBtn) {
         addBtn.addEventListener('click', () => {
             if (isAnimating) return;
-            addNewPath();
+            setPaths(addPath(pathState));
         });
     }
 }
 
 /**
  * Update the element info display
- * @param {SVGElement} [svg] - SVG element for detector detection
  */
-function updateInfo(svg) {
+function updateInfo() {
     const count = Object.keys(svgElements).length;
-    const detectorName = svg ? getDetectorName(svg) : 'unknown';
-    const displayName = detectorName.charAt(0).toUpperCase() + detectorName.slice(1);
-
-    elementInfo.innerHTML = `<strong>${displayName}</strong><br>Found <strong>${count}</strong> clickable elements`;
+    elementInfo.innerHTML = `Found <strong>${count}</strong> clickable elements`;
 }
 
 // =============================================================================
 // SVG Loading
 // =============================================================================
+
+/** Elements that run code, load other pages or navigate away from this one */
+const ACTIVE_ELEMENTS = new Set([
+    'script', 'meta', 'base', 'link', 'iframe', 'frame', 'object', 'embed', 'form'
+]);
 
 /**
  * Recursively strip script elements, event-handler attributes, and
@@ -349,7 +251,7 @@ function sanitizeSvgNode(node) {
 
     const children = Array.from(node.children || []);
     for (const child of children) {
-        if (child.tagName && child.tagName.toLowerCase() === 'script') {
+        if (ACTIVE_ELEMENTS.has(child.localName.toLowerCase())) {
             child.remove();
             continue;
         }
@@ -397,62 +299,74 @@ function scopeEmbeddedStyles(root) {
  */
 function loadSVG(file) {
     const reader = new FileReader();
-    reader.onload = (e) => {
-        const svgContent = e.target.result;
-        // Store base64-encoded original before any DOM modifications
-        svgBase64Clean = btoa(unescape(encodeURIComponent(svgContent)));
+    reader.onload = (e) => loadSVGSource(e.target.result);
+    reader.readAsText(file);
+}
 
-        const parsedDoc = new DOMParser().parseFromString(svgContent, 'image/svg+xml');
-        if (parsedDoc.querySelector('parsererror')) {
-            console.error('Failed to parse SVG file: invalid XML');
-            alert('Failed to load SVG file. The file appears to be invalid.');
-            return;
-        }
+/**
+ * Parse SVG source strictly, as a browser does for an .svg file
+ * @param {string} source
+ * @returns {SVGSVGElement|null} The root, or null if this is not a valid SVG file
+ */
+function parseSvgFile(source) {
+    const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+    return root instanceof SVGSVGElement && !root.querySelector('parsererror') ? root : null;
+}
 
-        const parsedRoot = parsedDoc.documentElement;
-        if (parsedRoot.tagName.toLowerCase() !== 'svg') {
-            console.error('Failed to parse SVG file: no svg root element');
-            alert('The file does not contain a valid SVG.');
-            return;
-        }
-        sanitizeSvgNode(parsedRoot);
-        svgContainer.replaceChildren(parsedRoot);
-        scopeEmbeddedStyles(svgContainer);
+/**
+ * Turn SVG copied from a web page into a valid file. Inline SVG follows HTML rules, so
+ * it may lack namespaces, contain <br> or &nbsp;, or have other HTML around it.
+ * @param {string} source - Pasted text
+ * @returns {string} SVG source
+ */
+function normalizePastedSvg(source) {
+    const trimmed = source.trim();
+    // Without a closing tag it was cut off: better to say so than to load half a diagram
+    if (parseSvgFile(trimmed) || !/<\/svg\s*>/i.test(trimmed)) return trimmed;
+    const svg = new DOMParser().parseFromString(trimmed, 'text/html').querySelector('svg');
+    return svg ? new XMLSerializer().serializeToString(svg) : trimmed;
+}
 
-        const svg = svgContainer.querySelector('svg');
+/**
+ * Parse SVG source and initialize the workspace
+ * @param {string} svgContent - SVG source code
+ */
+function loadSVGSource(svgContent) {
+    const parsedRoot = parseSvgFile(svgContent);
+    if (!parsedRoot) {
+        alert('Failed to load SVG. It appears to be invalid.');
+        return;
+    }
+    stopPreview();
 
-        // Wait for render to get accurate bounding boxes
-        requestAnimationFrame(() => {
-            const svgRect = svg.getBoundingClientRect();
+    // Keep the original for export, but only once the file is known to be valid:
+    // a rejected file must not replace the diagram that is still on screen
+    svgSource = svgContent;
 
-            // Use detector plugin system
-            svgElements = detectElements(svg, svgRect);
+    sanitizeSvgNode(parsedRoot);
+    svgContainer.replaceChildren(parsedRoot);
+    scopeEmbeddedStyles(svgContainer);
 
-            // Setup click handlers
-            Object.values(svgElements).forEach(elInfo => {
-                elInfo.element.style.cursor = 'pointer';
-                elInfo.element.addEventListener('click', (e) => {
-                    if (isAnimating) return;
-                    e.stopPropagation();
-                    toggleElement(elInfo.id);
-                });
-            });
+    const svg = svgContainer.querySelector('svg');
 
-            updateInfo(svg);
+    // Wait for render to get accurate bounding boxes
+    requestAnimationFrame(() => {
+        const svgRect = svg.getBoundingClientRect();
+
+        svgElements = detectElements(svg, svgRect);
+
+        Object.values(svgElements).forEach(({ element, textElements }) => {
+            [element, ...textElements].forEach(el => { el.style.cursor = 'pointer'; });
         });
 
-        // Show workspace
-        dropzone.style.display = 'none';
-        workspace.classList.add('active');
+        updateInfo();
+    });
 
-        // Reset paths
-        paths = [{ id: 1, color: PATH_COLORS[0], elements: [] }];
-        activePathId = 1;
-        nextPathId = 2;
-        renderPathTabs();
-        updatePath();
-    };
-    reader.readAsText(file);
+    // Show workspace
+    dropzone.style.display = 'none';
+    workspace.classList.add('active');
+
+    setPaths(createPaths());
 }
 
 // =============================================================================
@@ -465,8 +379,8 @@ function loadSVG(file) {
 function startPreview() {
     if (isAnimating) return;
 
-    const animatablePaths = paths.filter(p => p.elements.length >= 1);
-    if (animatablePaths.length === 0) return;
+    const timeline = buildTimeline(pathState.paths);
+    if (timeline.length === 0) return;
 
     isAnimating = true;
     svgPanel.classList.add('previewing');
@@ -488,28 +402,16 @@ function startPreview() {
             el.style.outline = '';
         });
 
-        // Collect currently active elements and their colors
-        const activeElements = {};
-        animatablePaths.forEach(path => {
-            const elementId = getElementIdAtStep(path.elements, step);
-            if (elementId === undefined) return;
-            if (!activeElements[elementId]) activeElements[elementId] = [];
-            activeElements[elementId].push(path.color);
-        });
-
-        // Apply blended highlights
-        Object.entries(activeElements).forEach(([id, colors]) => {
+        for (const { id, color } of timeline[step]) {
             const elInfo = svgElements[id];
-            if (elInfo) {
-                const blendedColor = blendColors(colors);
-                elInfo.element.classList.add('animated-highlight');
-                elInfo.element.style.outline = `4px solid ${blendedColor}`;
-                elInfo.element.style.outlineOffset = '3px';
-            }
-        });
+            if (!elInfo) continue;
+            elInfo.element.classList.add('animated-highlight');
+            elInfo.element.style.outline = `4px solid ${color}`;
+            elInfo.element.style.outlineOffset = '3px';
+        }
 
-        // Advance to next step
-        step++;
+        // Advance to next step, looping at the end
+        step = (step + 1) % timeline.length;
 
         if (isAnimating) {
             animationTimer = setTimeout(animateStep, stepMs);
@@ -565,17 +467,16 @@ async function handleDownload() {
     downloadBtn.textContent = 'Converting...';
 
     try {
-        const lottieData = await generateLottie({
+        const background = await svgToPng(svgSource, Math.round(width), Math.round(height));
+        downloadLottie(generateLottie({
             stepMs: getStepMs(),
             fps: 30,
             width,
             height,
-            svgBase64: svgBase64Clean,
-            paths,
+            background,
+            paths: pathState.paths,
             elements: svgElements
-        });
-
-        downloadLottie(lottieData);
+        }));
     } catch (err) {
         console.error('Lottie generation failed:', err);
         alert('Failed to generate Lottie file. See console for details.');
@@ -607,6 +508,22 @@ fileInput.addEventListener('change', (e) => {
 });
 
 // View toggle
+// Paste SVG source code, or a copied SVG file, anywhere on the page
+document.addEventListener('paste', (e) => {
+    if (e.target.closest?.('input, textarea')) return;
+    const file = e.clipboardData.files[0];
+    const text = e.clipboardData.getData('text/plain');
+    if (!text.trim() && !file) return;
+    e.preventDefault();
+    if (/<svg\b/i.test(text)) {
+        loadSVGSource(normalizePastedSvg(text));
+    } else if (file && (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name))) {
+        loadSVG(file);
+    } else {
+        alert('Clipboard does not contain SVG code.');
+    }
+});
+
 fitBtn.addEventListener('click', () => {
     svgContainer.classList.remove('actual-size');
     svgContainer.classList.add('fit-view');
@@ -624,8 +541,18 @@ loadNewBtn.addEventListener('click', () => {
     fileInput.click();
 });
 
+// Select the clicked element. One handler for the whole diagram, because a label
+// is often drawn next to its shape rather than inside it.
+svgContainer.addEventListener('click', (e) => {
+    e.preventDefault(); // links in a diagram must not leave the page
+    if (isAnimating || dragged) return;
+    const hit = elementAtClick(e, Object.values(svgElements));
+    if (hit) setPaths(toggleElement(pathState, hit.id));
+});
+
 // Pan functionality
 svgContainer.addEventListener('mousedown', (e) => {
+    dragged = false;
     if (e.button === 1 || (e.button === 0 && !e.target.closest('[data-svgflow-id]'))) {
         isPanning = true;
         svgContainer.classList.add('panning');
@@ -636,6 +563,7 @@ svgContainer.addEventListener('mousedown', (e) => {
 });
 document.addEventListener('mousemove', (e) => {
     if (!isPanning) return;
+    if (Math.hypot(e.clientX - panStart.x, e.clientY - panStart.y) > 4) dragged = true;
     svgContainer.scrollLeft = scrollStart.x - (e.clientX - panStart.x);
     svgContainer.scrollTop = scrollStart.y - (e.clientY - panStart.y);
 });
@@ -647,11 +575,7 @@ document.addEventListener('mouseup', () => {
 // Path controls
 clearPathBtn.addEventListener('click', () => {
     if (isAnimating) return;
-    const path = getActivePath();
-    if (path) {
-        path.elements = [];
-        updatePath();
-    }
+    setPaths(clearActivePath(pathState));
 });
 
 // Preview controls
