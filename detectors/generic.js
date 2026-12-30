@@ -87,25 +87,36 @@ function endsOf(line) {
     .map((at) => line.getPointAtLength(at).matrixTransform(toScreen));
 }
 
+function makeRect(left, top, right, bottom) {
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+/** A plain copy: far faster to compare than a DOMRect, which matters on large diagrams */
+function rectOf(el) {
+  const r = el.getBoundingClientRect();
+  return makeRect(r.left, r.top, r.right, r.bottom);
+}
+
 function growRect(r, by) {
-  return new DOMRect(r.x - by, r.y - by, r.width + 2 * by, r.height + 2 * by);
+  return makeRect(r.left - by, r.top - by, r.right + by, r.bottom + by);
 }
 
 function unionRect(a, b) {
-  const x = Math.min(a.left, b.left);
-  const y = Math.min(a.top, b.top);
-  return new DOMRect(x, y, Math.max(a.right, b.right) - x, Math.max(a.bottom, b.bottom) - y);
+  return makeRect(Math.min(a.left, b.left), Math.min(a.top, b.top), Math.max(a.right, b.right), Math.max(a.bottom, b.bottom));
 }
 
 /**
  * True for a line drawn from one side of a shape to the other: a cylinder's lid, the
  * divider under a header, or the rest of an outline that is drawn in several strokes.
  */
-function completesShape(line, shape, slack) {
+function completesShape(line, lineRect, shape, slack) {
+  // Cheap checks first: this runs for every pair of line and shape
+  const box = growRect(shape.drawnRect, slack);
+  if (lineRect.left > box.right || lineRect.right < box.left || lineRect.top > box.bottom || lineRect.bottom < box.top) return false;
+  if (lineRect.width <= shape.drawnRect.width * 0.9 && lineRect.height <= shape.drawnRect.height * 0.9) return false;
   if (!line.matches('line, path, polyline')) return false;
   if (line.parentElement !== shape.drawn.parentElement && !shape.element.contains(line)) return false;
   const [a, b] = endsOf(line);
-  const box = growRect(shape.drawnRect, slack);
   return containsPoint(box, a.x, a.y) && containsPoint(box, b.x, b.y)
     && (Math.abs(a.x - b.x) > shape.drawnRect.width * 0.9
       || Math.abs(a.y - b.y) > shape.drawnRect.height * 0.9);
@@ -120,12 +131,27 @@ function hasOversizedLabel(group) {
     longSide(label.getBoundingClientRect()) > longSide(textRect(label)) * 2);
 }
 
+/** Remember the result for each element, as many shapes ask about the same groups */
+function oncePerElement(compute) {
+  const known = new Map();
+  return (el) => {
+    if (!known.has(el)) known.set(el, compute(el));
+    return known.get(el);
+  };
+}
+
+/** Everything drawn in a group, with its box */
+function measureParts(group) {
+  return [...group.querySelectorAll(DRAWN)]
+    .filter((part) => !part.closest(NOT_RENDERED))
+    .map((part) => ({ part, rect: rectOf(part) }));
+}
+
 /** True if everything else drawn in the group retraces the line or sits at one of its ends */
-function isOnlyLineIn(group, line, lineRect, slack) {
+function isOnlyLineIn(parts, line, lineRect, slack) {
   const ends = endsOf(line);
-  return [...group.querySelectorAll(DRAWN)].every((part) => {
-    if (part === line || part.closest(NOT_RENDERED)) return true;
-    const r = part.getBoundingClientRect();
+  return parts.every(({ part, rect: r }) => {
+    if (part === line) return true;
     if (longSide(r) === 0 || overlap(r, lineRect, slack) > SAME_BOX) return true;
     const near = growRect(r, slack);
     return longSide(r) < longSide(lineRect) * 0.6 && ends.some((p) => containsPoint(near, p.x, p.y));
@@ -139,25 +165,22 @@ function isInset(inner, outer, slack) {
 }
 
 /** True if the group also draws a box around this one, i.e. a container of it */
-function holdsLargerBox(group, el, rect, slack) {
-  return [...group.querySelectorAll(DRAWN)].some((part) => {
-    if (part === el || part.closest(NOT_RENDERED)) return false;
-    const r = part.getBoundingClientRect();
-    return r.width > rect.width + 2 * slack && r.height > rect.height + 2 * slack;
-  });
+function holdsLargerBox(parts, el, rect, slack) {
+  return parts.some(({ part, rect: r }) => part !== el
+    && r.width > rect.width + 2 * slack && r.height > rect.height + 2 * slack);
 }
 
 /** Climb to the outermost group that is visually the same box, so labels come along */
-function widenToGroup(el, svg, slack) {
-  const rect = el.getBoundingClientRect();
+function widenToGroup(el, svg, slack, groups) {
+  const rect = rectOf(el);
   const isLine = isOpenStroke(el);
   let widest = el;
   for (let g = el.parentElement; g && g !== svg && g.tagName === 'g'; g = g.parentElement) {
-    if (hasOversizedLabel(g)) break;
+    if (groups.hasOversizedLabel(g)) break;
     // A flat line is much thinner than the same line with its arrowhead, so lines
     // are judged by what else is in the group instead of by overlap
-    if (isLine ? !isOnlyLineIn(g, el, rect, slack)
-      : overlap(rect, g.getBoundingClientRect(), slack) < SAME_BOX || holdsLargerBox(g, el, rect, slack)) break;
+    if (isLine ? !isOnlyLineIn(groups.parts(g), el, rect, slack)
+      : overlap(rect, groups.rect(g), slack) < SAME_BOX || holdsLargerBox(groups.parts(g), el, rect, slack)) break;
     widest = g;
   }
   return widest;
@@ -179,9 +202,9 @@ function textRect(el) {
   const rects = textNodes(el).map((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
-    return range.getBoundingClientRect();
+    return rectOf(range);
   });
-  return rects.length ? rects.reduce(unionRect) : el.getBoundingClientRect();
+  return rects.length ? rects.reduce(unionRect) : rectOf(el);
 }
 
 /** True if the middle part of an arrow runs through a piece of text */
@@ -203,19 +226,31 @@ function runsThrough({ drawn, rect }, text, slack) {
  */
 function attachLabels(svg, items, slack) {
   // A group holding other items is a container: being inside it says little
-  const leaves = items.filter((i) => !items.some((o) => o !== i && i.element.contains(o.element)));
+  const containers = new Set();
+  for (const { element } of items) {
+    for (let p = element.parentElement; p && p !== svg && !containers.has(p); p = p.parentElement) containers.add(p);
+  }
+  const leafByElement = new Map(items.filter((i) => !containers.has(i.element)).map((i) => [i.element, i]));
   for (const el of svg.querySelectorAll(TEXT)) {
     const text = readText(el);
     if (!text || el.closest(NOT_RENDERED)) continue;
     const r = textRect(el);
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
-    const owner = smallest(leaves.filter((i) => i.element.contains(el)))
+    const owner = closestItem(el, leafByElement)
       ?? smallest(items.filter((i) => (i.type === 'arrow' ? runsThrough(i, r, slack) : containsPoint(i.rect, x, y))));
     if (!owner) continue;
     owner.label = owner.label ? `${owner.label} ${text}` : text;
     owner.textElements.push(el);
   }
+}
+
+/** The item that is, or is around, this element */
+function closestItem(el, itemByElement) {
+  for (let node = el; node; node = node.parentElement) {
+    if (itemByElement.has(node)) return itemByElement.get(node);
+  }
+  return undefined;
 }
 
 function smallest(items) {
@@ -230,13 +265,21 @@ function smallest(items) {
 export function findItems(svg, svgRect) {
   const candidates = [...svg.querySelectorAll(DRAWN)]
     .filter((el) => !el.closest(NOT_RENDERED))
-    .map((el) => ({ drawn: el, drawnRect: el.getBoundingClientRect() }))
+    .map((el) => ({ drawn: el, drawnRect: rectOf(el) }))
     .filter(({ drawnRect }) => longSide(drawnRect) > 0);
-  const sizes = candidates.map(({ drawnRect }) => longSide(drawnRect)).sort((a, b) => a - b);
+  // Letters drawn as outlines can outnumber the shapes, and say nothing about their size
+  const shapes = candidates.filter(({ drawn }) => !drawn.matches('path, use') || hasOutline(getComputedStyle(drawn)));
+  const sizes = (shapes.length ? shapes : candidates).map(({ drawnRect }) => longSide(drawnRect)).sort((a, b) => a - b);
   const typical = sizes[Math.floor(sizes.length * 0.75)] ?? 0;
   const min = Math.min(longSide(svgRect) * MIN_OF_DIAGRAM, typical * MIN_OF_TYPICAL_SHAPE);
   const slack = typical * TOUCHING;
   const items = [];
+  const itemByElement = new Map();
+  const groups = {
+    rect: oncePerElement(rectOf),
+    parts: oncePerElement(measureParts),
+    hasOversizedLabel: oncePerElement(hasOversizedLabel)
+  };
 
   for (const { drawn, drawnRect } of candidates) {
     const long = longSide(drawnRect);
@@ -251,29 +294,33 @@ export function findItems(svg, svgRect) {
     if (drawnRect.width > svgRect.width * 0.9 && drawnRect.height > svgRect.height * 0.9
       && !isOpenStroke(drawn) && !hasOutline(getComputedStyle(drawn))) continue;
     // Part of an arrow already found, e.g. the strokes of its head
-    if (items.some((i) => i.type === 'arrow' && i.element.contains(drawn))) continue;
+    if (closestItem(drawn, itemByElement)?.type === 'arrow') continue;
 
-    const whole = items.find((i) => i.type === 'shape' && i.drawn !== drawn && completesShape(drawn, i, slack));
+    const whole = items.find((i) => i.type === 'shape' && i.drawn !== drawn && completesShape(drawn, drawnRect, i, slack));
     if (whole) {
       whole.extent = unionRect(whole.extent, drawnRect);
       continue;
     }
 
-    const element = widenToGroup(drawn, svg, slack);
-    const rect = element.getBoundingClientRect();
+    const element = widenToGroup(drawn, svg, slack, groups);
+    const rect = rectOf(element);
     // The same box drawn twice, e.g. a fill and then its outline
-    if (items.some((i) => i.element === element || (!isInset(rect, i.rect, slack)
-      && overlap(i.rect, rect, slack) > (i.element.contains(element) ? SAME_BOX : 0.9)))) continue;
+    if (itemByElement.has(element) || items.some((i) => {
+      const shared = overlap(i.rect, rect, slack);
+      return shared > SAME_BOX && !isInset(rect, i.rect, slack) && (shared > 0.9 || i.element.contains(element));
+    })) continue;
 
     const type = isArrow(element, rect) ? 'arrow' : 'shape';
-    items.push({ element, rect, type, label: '', textElements: [], drawn, drawnRect, extent: rect });
+    const item = { element, rect, type, label: '', textElements: [], drawn, drawnRect, extent: rect };
+    items.push(item);
+    itemByElement.set(element, item);
   }
 
   // Highlight a shape made of several strokes as a whole
   for (const item of items) {
     const group = item.drawn.parentElement;
     if (item.extent === item.rect || group === svg || item.element.contains(group)) continue;
-    const rect = group.getBoundingClientRect();
+    const rect = rectOf(group);
     if (overlap(rect, item.extent, slack) > SAME_BOX) Object.assign(item, { element: group, rect });
   }
 
