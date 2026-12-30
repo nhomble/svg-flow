@@ -6,7 +6,8 @@
 
 import { detectElements, elementAtClick, parseViewBox } from './detectors/index.js';
 import { blendColors, PATH_COLORS } from './lib/colors.js';
-import { generateLottie, downloadLottie, getElementIdAtStep } from './lib/lottie.js';
+import { generateLottie, downloadLottie } from './lib/lottie.js';
+import { buildTimeline } from './lib/timeline.js';
 
 // =============================================================================
 // State
@@ -478,8 +479,8 @@ function loadSVGSource(svgContent) {
 function startPreview() {
     if (isAnimating) return;
 
-    const animatablePaths = paths.filter(p => p.elements.length >= 1);
-    if (animatablePaths.length === 0) return;
+    const timeline = buildTimeline(paths);
+    if (timeline.length === 0) return;
 
     isAnimating = true;
     svgPanel.classList.add('previewing');
@@ -501,28 +502,16 @@ function startPreview() {
             el.style.outline = '';
         });
 
-        // Collect currently active elements and their colors
-        const activeElements = {};
-        animatablePaths.forEach(path => {
-            const elementId = getElementIdAtStep(path.elements, step);
-            if (elementId === undefined) return;
-            if (!activeElements[elementId]) activeElements[elementId] = [];
-            activeElements[elementId].push(path.color);
-        });
-
-        // Apply blended highlights
-        Object.entries(activeElements).forEach(([id, colors]) => {
+        for (const { id, color } of timeline[step]) {
             const elInfo = svgElements[id];
-            if (elInfo) {
-                const blendedColor = blendColors(colors);
-                elInfo.element.classList.add('animated-highlight');
-                elInfo.element.style.outline = `4px solid ${blendedColor}`;
-                elInfo.element.style.outlineOffset = '3px';
-            }
-        });
+            if (!elInfo) continue;
+            elInfo.element.classList.add('animated-highlight');
+            elInfo.element.style.outline = `4px solid ${color}`;
+            elInfo.element.style.outlineOffset = '3px';
+        }
 
-        // Advance to next step
-        step++;
+        // Advance to next step, looping at the end
+        step = (step + 1) % timeline.length;
 
         if (isAnimating) {
             animationTimer = setTimeout(animateStep, stepMs);
