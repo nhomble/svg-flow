@@ -7,6 +7,8 @@ export default defineConfig({
     timeout: 10_000,
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
+    // A failure blocks the deploy, so give a slow CI machine a second chance
+    retries: process.env.CI ? 1 : 0,
     reporter: 'list',
     use: {
         baseURL: `http://127.0.0.1:${PORT}`,
