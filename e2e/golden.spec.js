@@ -50,8 +50,12 @@ function detect(page) {
     });
 }
 
-for (const [name, file] of Object.entries(FILES)) {
-    test(`golden: ${name}`, async ({ page }, testInfo) => {
+// Diagrams shrink to fit the window, which must not change what is found in them
+const WINDOWS = { '': { width: 1280, height: 720 }, ' in a small window': { width: 480, height: 700 } };
+
+for (const [window, viewport] of Object.entries(WINDOWS)) for (const [name, file] of Object.entries(FILES)) {
+    test(`golden: ${name}${window}`, async ({ page }, testInfo) => {
+        await page.setViewportSize(viewport);
         await page.goto('/');
         await loadSvg(page, file);
         const actual = await detect(page);
@@ -61,6 +65,7 @@ for (const [name, file] of Object.entries(FILES)) {
         });
 
         if (process.env.UPDATE_GOLDEN) {
+            if (window) return;
             await writeFile(goldenPath(name), serialize(actual));
             return;
         }

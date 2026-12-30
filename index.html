@@ -79,6 +79,8 @@
         #svg-container svg { display: block; }
         #svg-container > svg { overflow: clip !important; overflow-clip-margin: 8px; }
         #svg-container.fit-view svg { max-width: 100%; height: auto; }
+        /* A height in the diagram's own style would squash it when it shrinks to fit */
+        #svg-container.fit-view > svg[viewBox] { height: auto !important; }
         #svg-container.actual-size svg { max-width: none; }
         #svg-container [id] { cursor: pointer; transition: all 0.2s; }
         #svg-container [id]:hover { filter: brightness(0.95); }
