@@ -51,7 +51,7 @@ test('pasting replaces the diagram on screen', async ({ page }) => {
 
 for (const [name, text, message] of [
     ['ordinary text', 'hello', 'does not contain SVG'],
-    ['broken SVG', '<svg><rect></svg>', 'invalid']
+    ['SVG that is cut off', '<svg><rect width="10"', 'invalid']
 ]) {
     test(`pasting ${name} explains why and keeps the diagram`, async ({ page }) => {
         await loadSvg(page, fixture('matching-ratio.svg'));
@@ -63,3 +63,40 @@ for (const [name, text, message] of [
         expect(await detectedIds(page)).toEqual(before);
     });
 }
+
+const boxes = '<rect x="10" y="10" width="60" height="40"/><rect x="130" y="5" width="60" height="30"/>';
+for (const [name, text] of [
+    ['HTML line breaks and entities', `<svg viewBox="0 0 200 100">${boxes}<foreignObject x="10" y="60" width="60" height="40"><div>a<br>b&nbsp;c</div></foreignObject></svg>`],
+    ['HTML around it', `<div class="x"><svg viewBox="0 0 200 100">${boxes}</svg></div>`],
+    ['capital letters', `<SVG viewBox="0 0 200 100">${boxes}</SVG>`],
+    ['a Markdown code fence', '```svg\n<svg viewBox="0 0 200 100">' + boxes + '</svg>\n```']
+]) {
+    test(`pasted SVG with ${name} loads and exports`, async ({ page }) => {
+        await pasteText(page, text);
+        await expect.poll(() => detectedIds(page)).toContain('shape-2');
+        for (const i of [0, 1]) await page.locator('#svg-container rect').nth(i).click({ position: { x: 3, y: 3 } });
+        expect((await exportLottie(page)).layers).toHaveLength(3);
+    });
+}
+
+test('a rejected paste does not stop the preview, a good one does', async ({ page }) => {
+    await loadSvg(page, fixture('matching-ratio.svg'));
+    await selectElements(page, ['shape-1', 'shape-2']);
+    await page.locator('#preview-btn').click();
+    page.on('dialog', (dialog) => dialog.accept());
+    for (const text of ['hello', '<svg><rect width="10"']) await pasteText(page, text);
+    await expect(page.locator('#svg-panel')).toHaveClass(/previewing/);
+    await pasteText(page, await source('flow-drawio.svg'));
+    await expect(page.locator('#svg-panel')).not.toHaveClass(/previewing/);
+});
+
+test('pasting into the duration field does not load a diagram', async ({ page }) => {
+    await loadSvg(page, fixture('matching-ratio.svg'));
+    const prevented = await page.locator('#step-duration').evaluate((input) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        return !input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    });
+    expect(prevented).toBe(false);
+    expect(await detectedIds(page)).toHaveLength(2);
+});

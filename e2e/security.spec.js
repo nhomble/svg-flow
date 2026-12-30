@@ -63,3 +63,11 @@ test('diagram text is shown as text, never as HTML', async ({ page }) => {
     expect(await listedNames(page)).toEqual(['<img src=x>"\'<b>']);
     await expect(page.locator('#path-list img, #path-list b')).toHaveCount(0);
 });
+
+test('styles inside a diagram do not restyle the page', async ({ page }) => {
+    const color = () => page.locator('h1').evaluate((el) => getComputedStyle(el).color);
+    const before = await color();
+    await pasteText(page, svg(`<style>h1, rect { color: rgb(1, 2, 3) }</style>${box}`));
+    await expect(page.locator('#svg-container rect')).toHaveCSS('color', 'rgb(1, 2, 3)');
+    expect(await color()).toBe(before);
+});

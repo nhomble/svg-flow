@@ -304,18 +304,27 @@ function loadSVG(file) {
 }
 
 /**
- * Tidy SVG source copied from a web page or editor so it parses as a standalone file.
- * Inline SVG in HTML may omit namespaces that XML requires.
+ * Parse SVG source strictly, as a browser does for an .svg file
+ * @param {string} source
+ * @returns {SVGSVGElement|null} The root, or null if this is not a valid SVG file
+ */
+function parseSvgFile(source) {
+    const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+    return root instanceof SVGSVGElement && !root.querySelector('parsererror') ? root : null;
+}
+
+/**
+ * Turn SVG copied from a web page into a valid file. Inline SVG follows HTML rules, so
+ * it may lack namespaces, contain <br> or &nbsp;, or have other HTML around it.
  * @param {string} source - Pasted text
  * @returns {string} SVG source
  */
 function normalizePastedSvg(source) {
-    return source.trim().replace(/<svg\b[^>]*>/i, (tag) => {
-        let namespaces = '';
-        if (!/\sxmlns\s*=/.test(tag)) namespaces += ' xmlns="http://www.w3.org/2000/svg"';
-        if (!/\sxmlns:xlink\s*=/.test(tag)) namespaces += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
-        return tag.slice(0, 4) + namespaces + tag.slice(4);
-    });
+    const trimmed = source.trim();
+    // Without a closing tag it was cut off: better to say so than to load half a diagram
+    if (parseSvgFile(trimmed) || !/<\/svg\s*>/i.test(trimmed)) return trimmed;
+    const svg = new DOMParser().parseFromString(trimmed, 'text/html').querySelector('svg');
+    return svg ? new XMLSerializer().serializeToString(svg) : trimmed;
 }
 
 /**
@@ -323,19 +332,12 @@ function normalizePastedSvg(source) {
  * @param {string} svgContent - SVG source code
  */
 function loadSVGSource(svgContent) {
-    const parsedDoc = new DOMParser().parseFromString(svgContent, 'image/svg+xml');
-    if (parsedDoc.querySelector('parsererror')) {
-        console.error('Failed to parse SVG file: invalid XML');
+    const parsedRoot = parseSvgFile(svgContent);
+    if (!parsedRoot) {
         alert('Failed to load SVG. It appears to be invalid.');
         return;
     }
-
-    const parsedRoot = parsedDoc.documentElement;
-    if (parsedRoot.tagName.toLowerCase() !== 'svg') {
-        console.error('Failed to parse SVG file: no svg root element');
-        alert('This does not contain a valid SVG.');
-        return;
-    }
+    stopPreview();
 
     // Keep the original for export, but only once the file is known to be valid:
     // a rejected file must not replace the diagram that is still on screen
@@ -513,7 +515,6 @@ document.addEventListener('paste', (e) => {
     const text = e.clipboardData.getData('text/plain');
     if (!text.trim() && !file) return;
     e.preventDefault();
-    stopPreview();
     if (/<svg\b/i.test(text)) {
         loadSVGSource(normalizePastedSvg(text));
     } else if (file && (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name))) {
