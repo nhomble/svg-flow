@@ -229,6 +229,11 @@ function updateInfo() {
 // SVG Loading
 // =============================================================================
 
+/** Elements that run code, load other pages or navigate away from this one */
+const ACTIVE_ELEMENTS = new Set([
+    'script', 'meta', 'base', 'link', 'iframe', 'frame', 'object', 'embed', 'form'
+]);
+
 /**
  * Recursively strip script elements, event-handler attributes, and
  * javascript: URIs from a parsed SVG document before it is inserted into the DOM.
@@ -246,7 +251,7 @@ function sanitizeSvgNode(node) {
 
     const children = Array.from(node.children || []);
     for (const child of children) {
-        if (child.tagName && child.tagName.toLowerCase() === 'script') {
+        if (ACTIVE_ELEMENTS.has(child.localName.toLowerCase())) {
             child.remove();
             continue;
         }
@@ -538,6 +543,7 @@ loadNewBtn.addEventListener('click', () => {
 // Select the clicked element. One handler for the whole diagram, because a label
 // is often drawn next to its shape rather than inside it.
 svgContainer.addEventListener('click', (e) => {
+    e.preventDefault(); // links in a diagram must not leave the page
     if (isAnimating || dragged) return;
     const hit = elementAtClick(e, Object.values(svgElements));
     if (hit) setPaths(toggleElement(pathState, hit.id));
