@@ -1,0 +1,4 @@
+digraph { node [shape=box];
+  subgraph cluster_f { label="Front End"; web [label="Web UI"]; api [label="API\nGateway"]; web -> api; }
+  subgraph cluster_b { label="Back End"; q [label="Job Queue" shape=cylinder]; w [label="Worker\nOne"]; q -> w; }
+  api -> q; w -> web [style=dashed]; }

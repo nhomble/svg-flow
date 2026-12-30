@@ -4,7 +4,7 @@
  * @module app
  */
 
-import { detectElements, getDetectorName, parseViewBox } from './detectors/index.js';
+import { detectElements, elementAtClick, parseViewBox } from './detectors/index.js';
 import { blendColors, PATH_COLORS } from './lib/colors.js';
 import { generateLottie, downloadLottie, getElementIdAtStep } from './lib/lottie.js';
 
@@ -43,6 +43,7 @@ let nextPathId = 2;
 
 // Pan state
 let isPanning = false;
+let dragged = false; // the current press moved, so its click ends a pan
 let panStart = { x: 0, y: 0 };
 let scrollStart = { x: 0, y: 0 };
 
@@ -213,8 +214,9 @@ function updatePath() {
 
         const name = document.createElement('span');
         name.className = 'name';
-        name.setAttribute('title', id);
-        name.textContent = id;
+        const label = svgElements[id]?.label ?? id;
+        name.setAttribute('title', label);
+        name.textContent = label;
         li.appendChild(name);
 
         const forkBtn = document.createElement('button');
@@ -318,14 +320,10 @@ function renderPathTabs() {
 
 /**
  * Update the element info display
- * @param {SVGElement} [svg] - SVG element for detector detection
  */
-function updateInfo(svg) {
+function updateInfo() {
     const count = Object.keys(svgElements).length;
-    const detectorName = svg ? getDetectorName(svg) : 'unknown';
-    const displayName = detectorName.charAt(0).toUpperCase() + detectorName.slice(1);
-
-    elementInfo.innerHTML = `<strong>${displayName}</strong><br>Found <strong>${count}</strong> clickable elements`;
+    elementInfo.innerHTML = `Found <strong>${count}</strong> clickable elements`;
 }
 
 // =============================================================================
@@ -397,62 +395,77 @@ function scopeEmbeddedStyles(root) {
  */
 function loadSVG(file) {
     const reader = new FileReader();
-    reader.onload = (e) => {
-        const svgContent = e.target.result;
-        // Store base64-encoded original before any DOM modifications
-        svgBase64Clean = btoa(unescape(encodeURIComponent(svgContent)));
+    reader.onload = (e) => loadSVGSource(e.target.result);
+    reader.readAsText(file);
+}
 
-        const parsedDoc = new DOMParser().parseFromString(svgContent, 'image/svg+xml');
-        if (parsedDoc.querySelector('parsererror')) {
-            console.error('Failed to parse SVG file: invalid XML');
-            alert('Failed to load SVG file. The file appears to be invalid.');
-            return;
-        }
+/**
+ * Tidy SVG source copied from a web page or editor so it parses as a standalone file.
+ * Inline SVG in HTML may omit namespaces that XML requires.
+ * @param {string} source - Pasted text
+ * @returns {string} SVG source
+ */
+function normalizePastedSvg(source) {
+    return source.trim().replace(/<svg\b[^>]*>/i, (tag) => {
+        let namespaces = '';
+        if (!/\sxmlns\s*=/.test(tag)) namespaces += ' xmlns="http://www.w3.org/2000/svg"';
+        if (!/\sxmlns:xlink\s*=/.test(tag)) namespaces += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+        return tag.slice(0, 4) + namespaces + tag.slice(4);
+    });
+}
 
-        const parsedRoot = parsedDoc.documentElement;
-        if (parsedRoot.tagName.toLowerCase() !== 'svg') {
-            console.error('Failed to parse SVG file: no svg root element');
-            alert('The file does not contain a valid SVG.');
-            return;
-        }
-        sanitizeSvgNode(parsedRoot);
-        svgContainer.replaceChildren(parsedRoot);
-        scopeEmbeddedStyles(svgContainer);
+/**
+ * Parse SVG source and initialize the workspace
+ * @param {string} svgContent - SVG source code
+ */
+function loadSVGSource(svgContent) {
+    const parsedDoc = new DOMParser().parseFromString(svgContent, 'image/svg+xml');
+    if (parsedDoc.querySelector('parsererror')) {
+        console.error('Failed to parse SVG file: invalid XML');
+        alert('Failed to load SVG. It appears to be invalid.');
+        return;
+    }
 
-        const svg = svgContainer.querySelector('svg');
+    const parsedRoot = parsedDoc.documentElement;
+    if (parsedRoot.tagName.toLowerCase() !== 'svg') {
+        console.error('Failed to parse SVG file: no svg root element');
+        alert('This does not contain a valid SVG.');
+        return;
+    }
 
-        // Wait for render to get accurate bounding boxes
-        requestAnimationFrame(() => {
-            const svgRect = svg.getBoundingClientRect();
+    // Keep the original for export, but only once the file is known to be valid:
+    // a rejected file must not replace the diagram that is still on screen
+    svgBase64Clean = btoa(unescape(encodeURIComponent(svgContent)));
 
-            // Use detector plugin system
-            svgElements = detectElements(svg, svgRect);
+    sanitizeSvgNode(parsedRoot);
+    svgContainer.replaceChildren(parsedRoot);
+    scopeEmbeddedStyles(svgContainer);
 
-            // Setup click handlers
-            Object.values(svgElements).forEach(elInfo => {
-                elInfo.element.style.cursor = 'pointer';
-                elInfo.element.addEventListener('click', (e) => {
-                    if (isAnimating) return;
-                    e.stopPropagation();
-                    toggleElement(elInfo.id);
-                });
-            });
+    const svg = svgContainer.querySelector('svg');
 
-            updateInfo(svg);
+    // Wait for render to get accurate bounding boxes
+    requestAnimationFrame(() => {
+        const svgRect = svg.getBoundingClientRect();
+
+        svgElements = detectElements(svg, svgRect);
+
+        Object.values(svgElements).forEach(({ element, textElements }) => {
+            [element, ...textElements].forEach(el => { el.style.cursor = 'pointer'; });
         });
 
-        // Show workspace
-        dropzone.style.display = 'none';
-        workspace.classList.add('active');
+        updateInfo();
+    });
 
-        // Reset paths
-        paths = [{ id: 1, color: PATH_COLORS[0], elements: [] }];
-        activePathId = 1;
-        nextPathId = 2;
-        renderPathTabs();
-        updatePath();
-    };
-    reader.readAsText(file);
+    // Show workspace
+    dropzone.style.display = 'none';
+    workspace.classList.add('active');
+
+    // Reset paths
+    paths = [{ id: 1, color: PATH_COLORS[0], elements: [] }];
+    activePathId = 1;
+    nextPathId = 2;
+    renderPathTabs();
+    updatePath();
 }
 
 // =============================================================================
@@ -607,6 +620,23 @@ fileInput.addEventListener('change', (e) => {
 });
 
 // View toggle
+// Paste SVG source code, or a copied SVG file, anywhere on the page
+document.addEventListener('paste', (e) => {
+    if (e.target.closest?.('input, textarea')) return;
+    const file = e.clipboardData.files[0];
+    const text = e.clipboardData.getData('text/plain');
+    if (!text.trim() && !file) return;
+    e.preventDefault();
+    stopPreview();
+    if (/<svg\b/i.test(text)) {
+        loadSVGSource(normalizePastedSvg(text));
+    } else if (file && (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name))) {
+        loadSVG(file);
+    } else {
+        alert('Clipboard does not contain SVG code.');
+    }
+});
+
 fitBtn.addEventListener('click', () => {
     svgContainer.classList.remove('actual-size');
     svgContainer.classList.add('fit-view');
@@ -624,8 +654,17 @@ loadNewBtn.addEventListener('click', () => {
     fileInput.click();
 });
 
+// Select the clicked element. One handler for the whole diagram, because a label
+// is often drawn next to its shape rather than inside it.
+svgContainer.addEventListener('click', (e) => {
+    if (isAnimating || dragged) return;
+    const hit = elementAtClick(e, Object.values(svgElements));
+    if (hit) toggleElement(hit.id);
+});
+
 // Pan functionality
 svgContainer.addEventListener('mousedown', (e) => {
+    dragged = false;
     if (e.button === 1 || (e.button === 0 && !e.target.closest('[data-svgflow-id]'))) {
         isPanning = true;
         svgContainer.classList.add('panning');
@@ -636,6 +675,7 @@ svgContainer.addEventListener('mousedown', (e) => {
 });
 document.addEventListener('mousemove', (e) => {
     if (!isPanning) return;
+    if (Math.hypot(e.clientX - panStart.x, e.clientY - panStart.y) > 4) dragged = true;
     svgContainer.scrollLeft = scrollStart.x - (e.clientX - panStart.x);
     svgContainer.scrollTop = scrollStart.y - (e.clientY - panStart.y);
 });

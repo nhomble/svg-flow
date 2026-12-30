@@ -1,0 +1,14 @@
+direction: right
+start: Start {shape: oval}
+receive: Receive Request
+valid: Valid? {shape: diamond}
+process: Process
+reject: Reject
+send: Send Response
+end: End {shape: oval}
+start -> receive -> valid
+valid -> process: Yes
+valid -> reject: No
+process -> send
+reject -> send
+send -> end

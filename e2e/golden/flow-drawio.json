@@ -1,0 +1,19 @@
+{
+  "size": [892,222],
+  "items": [
+    {"id":"shape-1","label":"Start","box":[1,91,80,40]},
+    {"id":"shape-2","label":"Receive Request","box":[131,81,120,60]},
+    {"id":"shape-3","label":"Valid?","box":[301,71,80,80]},
+    {"id":"shape-4","label":"Process","box":[451,1,120,60]},
+    {"id":"shape-5","label":"Reject","box":[451,161,120,60]},
+    {"id":"shape-6","label":"Send Response","box":[641,81,120,60]},
+    {"id":"shape-7","label":"End","box":[811,91,80,40]},
+    {"id":"arrow-1","label":"arrow-1","box":[81,107,49,7]},
+    {"id":"arrow-2","label":"arrow-2","box":[251,107,49,7]},
+    {"id":"arrow-3","label":"Yes","box":[341,27,109,44]},
+    {"id":"arrow-4","label":"No","box":[341,151,109,44]},
+    {"id":"arrow-5","label":"arrow-5","box":[571,31,134,49]},
+    {"id":"arrow-6","label":"arrow-6","box":[571,142,134,49]},
+    {"id":"arrow-7","label":"arrow-7","box":[761,107,49,7]}
+  ]
+}

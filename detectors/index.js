@@ -1,36 +1,10 @@
 /**
- * SVG Detector Registry
- *
- * Strategy Pattern implementation for SVG element detection.
- * Each detector implements the same interface and handles a specific SVG origin.
- *
- * Interface:
- * {
- *   name: string,           - Detector name for logging
- *   priority: number,       - Higher = checked first
- *   canHandle(svg): bool,   - Returns true if this detector should handle the SVG
- *   detect(svg, ctx): []    - Returns array of DetectedElement
- * }
- *
- * DetectedElement:
- * {
- *   id: string,             - Unique identifier for the element
- *   element: Element,       - DOM element reference
- *   bounds: { x, y, width, height },  - Position in viewBox coordinates
- *   type?: string           - Optional: 'node', 'edge', 'shape', 'arrow'
- * }
+ * SVG element detection: finds what can be clicked and where it is, in viewBox units.
  */
 
-import mermaidDetector from './mermaid.js';
-import excalidrawDetector from './excalidraw.js';
-import genericDetector from './generic.js';
+import { findItems } from './generic.js';
 
-// Registry of all available detectors
-const registry = [
-  mermaidDetector,
-  excalidrawDetector,
-  genericDetector
-];
+export { elementAtClick } from './generic.js';
 
 /**
  * Parse SVG viewBox attribute
@@ -51,154 +25,49 @@ export function parseViewBox(svg, svgRect) {
     x: vbX,
     y: vbY,
     width: vbW,
-    height: vbH,
-    scaleX: vbW / svgRect.width,
-    scaleY: vbH / svgRect.height
+    height: vbH
   };
 }
 
 /**
- * Create detection context with helper methods
- */
-function createContext(svg, svgRect) {
-  const viewBox = parseViewBox(svg, svgRect);
-  let shapeIdx = 0;
-  let arrowIdx = 0;
-  // Real element ids are discovered incrementally as each detector iterates,
-  // so collision-avoidance must track claimed ids as they're seen rather than upfront.
-  const claimedIds = new Set();
-
-  return {
-    svgRect,
-    viewBox,
-
-    /**
-     * Register an id (real or generated) so future generated ids avoid it
-     */
-    claimId(id) {
-      claimedIds.add(id);
-    },
-
-    /**
-     * Convert screen coordinates to viewBox coordinates
-     */
-    toViewBox(rect) {
-      return {
-        x: (rect.left - svgRect.left) * viewBox.scaleX,
-        y: (rect.top - svgRect.top) * viewBox.scaleY,
-        width: rect.width * viewBox.scaleX,
-        height: rect.height * viewBox.scaleY
-      };
-    },
-
-    /**
-     * Generate unique shape ID
-     */
-    nextShapeId() {
-      let id;
-      do {
-        id = `shape-${++shapeIdx}`;
-      } while (claimedIds.has(id));
-      return id;
-    },
-
-    /**
-     * Generate unique arrow ID
-     */
-    nextArrowId() {
-      let id;
-      do {
-        id = `arrow-${++arrowIdx}`;
-      } while (claimedIds.has(id));
-      return id;
-    },
-
-    /**
-     * Check if element is inside defs or mask (should be skipped)
-     */
-    isInDefs(el) {
-      return el.closest('defs') !== null || el.closest('mask') !== null;
-    }
-  };
-}
-
-/**
- * Normalize detected elements into svgElements map format
- */
-function normalizeElements(elements) {
-  const result = {};
-
-  elements.forEach(el => {
-    // Mark element with data attribute
-    el.element.dataset.svgflowId = el.id;
-
-    // Ensure element has an ID for CSS targeting
-    if (!el.element.id) {
-      el.element.id = el.id;
-    }
-
-    // Build normalized element info
-    result[el.id] = {
-      id: el.id,
-      x: el.bounds.x,
-      y: el.bounds.y,
-      width: el.bounds.width,
-      height: el.bounds.height,
-      cx: el.bounds.x + el.bounds.width / 2,
-      cy: el.bounds.y + el.bounds.height / 2,
-      element: el.element,
-      type: el.type || 'shape'
-    };
-  });
-
-  return result;
-}
-
-/**
- * Main detection function
- * Finds the appropriate detector and runs element detection
+ * Detect the clickable elements of an SVG
+ *
+ * DetectedElement:
+ * {
+ *   id: string,                - Generated, unique: 'shape-1', 'arrow-1', ...
+ *   label: string,             - Text found in the element, or its id if there is none
+ *   type: 'shape' | 'arrow',
+ *   element: Element,          - DOM element to highlight
+ *   textElements: Element[],   - Text belonging to it, possibly outside of element
+ *   x, y, width, height, cx, cy - Position relative to the viewBox's top-left corner
+ * }
  *
  * @param {SVGElement} svg - The SVG element to analyze
  * @param {DOMRect} svgRect - Bounding rect of the SVG
- * @returns {Object} Map of element ID -> element info
+ * @returns {Object} Map of element ID -> DetectedElement
  */
 export function detectElements(svg, svgRect) {
-  // Create context with helpers
-  const ctx = createContext(svg, svgRect);
+  const viewBox = parseViewBox(svg, svgRect);
+  // The browser's own mapping, so letterboxing (preserveAspectRatio) is accounted for
+  const screenToSvg = svg.getScreenCTM().inverse();
+  const counts = { shape: 0, arrow: 0 };
+  const result = {};
 
-  // Find first detector that can handle this SVG
-  const detector = findDetector(svg);
+  for (const { element, rect, type, label, textElements } of findItems(svg, svgRect)) {
+    const id = `${type}-${++counts[type]}`;
+    const topLeft = new DOMPoint(rect.left, rect.top).matrixTransform(screenToSvg);
+    const bottomRight = new DOMPoint(rect.right, rect.bottom).matrixTransform(screenToSvg);
+    const x = topLeft.x - viewBox.x;
+    const y = topLeft.y - viewBox.y;
+    const width = bottomRight.x - topLeft.x;
+    const height = bottomRight.y - topLeft.y;
 
-  if (!detector) {
-    console.warn('[svg-flow] No detector found for SVG');
-    return {};
+    element.dataset.svgflowId = id;
+    result[id] = {
+      id, label: label || id, type, element, textElements,
+      x, y, width, height, cx: x + width / 2, cy: y + height / 2
+    };
   }
 
-  console.log(`[svg-flow] Using ${detector.name} detector`);
-
-  // Run detection
-  const elements = detector.detect(svg, ctx);
-
-  console.log(`[svg-flow] Detected ${elements.length} elements`);
-
-  // Normalize and return
-  return normalizeElements(elements);
-}
-
-/**
- * Get the name of the detector that would handle this SVG
- * Useful for UI display
- */
-export function getDetectorName(svg) {
-  const detector = findDetector(svg);
-  return detector ? detector.name : 'unknown';
-}
-
-/**
- * Sort detectors by priority (highest first) and find the first one
- * that can handle this SVG. Shared by detectElements and getDetectorName.
- */
-function findDetector(svg) {
-  const sorted = [...registry].sort((a, b) => b.priority - a.priority);
-  return sorted.find(d => d.canHandle(svg));
+  return result;
 }

@@ -1,0 +1,40 @@
+<mxfile><diagram name="Page-1"><mxGraphModel grid="0" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+    <mxCell id="cloud" value="Cloud" style="rounded=1;container=1;verticalAlign=top;fontStyle=1;fillColor=#f5f5f5;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+      <mxGeometry x="0" y="0" width="900" height="520" as="geometry"/></mxCell>
+    <mxCell id="region" value="Region East" style="rounded=1;container=1;verticalAlign=top;fontStyle=1;dashed=1;fillColor=none;whiteSpace=wrap;html=1;" vertex="1" parent="cloud">
+      <mxGeometry x="30" y="40" width="840" height="450" as="geometry"/></mxCell>
+    <mxCell id="vpc" value="Main Network" style="swimlane;startSize=26;whiteSpace=wrap;html=1;" vertex="1" parent="region">
+      <mxGeometry x="30" y="40" width="500" height="380" as="geometry"/></mxCell>
+    <mxCell id="pub" value="Public Subnet" style="rounded=1;container=1;verticalAlign=top;fontStyle=1;fillColor=#d5e8d4;whiteSpace=wrap;html=1;" vertex="1" parent="vpc">
+      <mxGeometry x="30" y="50" width="200" height="300" as="geometry"/></mxCell>
+    <mxCell id="priv" value="Private Subnet" style="rounded=1;container=1;verticalAlign=top;fontStyle=1;fillColor=#dae8fc;whiteSpace=wrap;html=1;" vertex="1" parent="vpc">
+      <mxGeometry x="270" y="50" width="200" height="300" as="geometry"/></mxCell>
+    <mxCell id="gw" value="Web Gateway" style="whiteSpace=wrap;html=1;" vertex="1" parent="pub">
+      <mxGeometry x="40" y="60" width="120" height="50" as="geometry"/></mxCell>
+    <mxCell id="auth" value="Login Service" style="whiteSpace=wrap;html=1;" vertex="1" parent="pub">
+      <mxGeometry x="40" y="190" width="120" height="50" as="geometry"/></mxCell>
+    <mxCell id="api" value="Orders API" style="whiteSpace=wrap;html=1;" vertex="1" parent="priv">
+      <mxGeometry x="40" y="60" width="120" height="50" as="geometry"/></mxCell>
+    <mxCell id="db" value="Orders Store" style="shape=cylinder3;boundedLbl=1;size=12;whiteSpace=wrap;html=1;" vertex="1" parent="priv">
+      <mxGeometry x="40" y="185" width="120" height="70" as="geometry"/></mxCell>
+    <mxCell id="mon" value="Monitoring" style="swimlane;startSize=26;whiteSpace=wrap;html=1;" vertex="1" parent="region">
+      <mxGeometry x="590" y="40" width="210" height="380" as="geometry"/></mxCell>
+    <mxCell id="met" value="Metrics" style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="mon">
+      <mxGeometry x="45" y="70" width="120" height="60" as="geometry"/></mxCell>
+    <mxCell id="log" value="Log Search" style="whiteSpace=wrap;html=1;" vertex="1" parent="mon">
+      <mxGeometry x="45" y="190" width="120" height="50" as="geometry"/></mxCell>
+    <mxCell id="al" value="Alerts" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="mon">
+      <mxGeometry x="55" y="280" width="100" height="80" as="geometry"/></mxCell>
+    <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="pub" source="gw" target="auth">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e2" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="vpc" source="gw" target="api">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="priv" source="api" target="db">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="region" source="api" target="met">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="mon" source="met" target="log">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+    <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="mon" source="log" target="al">
+      <mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>

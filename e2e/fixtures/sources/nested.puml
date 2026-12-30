@@ -1,0 +1,14 @@
+@startuml
+rectangle "Front End" {
+  rectangle "Web UI" as w
+  rectangle "API\nGateway" as a
+}
+rectangle "Back End" {
+  database "Job Queue" as q
+  rectangle "Worker\nOne" as o
+}
+w --> a
+q --> o
+a --> q
+o ..> w
+@enduml

@@ -1,0 +1,28 @@
+{
+  "size": [622,502],
+  "items": [
+    {"id":"shape-1","label":"Interface","box":[1,1,620,110]},
+    {"id":"shape-2","label":"Web Page","box":[61,26,120,60]},
+    {"id":"shape-3","label":"Phone App","box":[246,26,120,60]},
+    {"id":"shape-4","label":"Admin Panel","box":[431,26,120,60]},
+    {"id":"shape-5","label":"Services","box":[1,131,620,110]},
+    {"id":"shape-6","label":"Accounts","box":[61,156,120,60]},
+    {"id":"shape-7","label":"Billing","box":[246,156,120,60]},
+    {"id":"shape-8","label":"Shipping","box":[431,156,120,60]},
+    {"id":"shape-9","label":"Events","box":[1,261,620,110]},
+    {"id":"shape-10","label":"Event Bus","box":[61,286,490,60]},
+    {"id":"shape-11","label":"Storage","box":[1,391,620,110]},
+    {"id":"shape-12","label":"User Data","box":[61,411,120,70]},
+    {"id":"shape-13","label":"Invoices","box":[246,411,120,70]},
+    {"id":"shape-14","label":"File Archive","box":[431,411,120,70]},
+    {"id":"arrow-1","label":"arrow-1","box":[117,86,7,69]},
+    {"id":"arrow-2","label":"arrow-2","box":[117,216,7,69]},
+    {"id":"arrow-3","label":"arrow-3","box":[117,346,7,64]},
+    {"id":"arrow-4","label":"arrow-4","box":[302,86,7,69]},
+    {"id":"arrow-5","label":"arrow-5","box":[302,216,7,69]},
+    {"id":"arrow-6","label":"arrow-6","box":[302,346,7,64]},
+    {"id":"arrow-7","label":"arrow-7","box":[487,86,7,69]},
+    {"id":"arrow-8","label":"arrow-8","box":[487,216,7,69]},
+    {"id":"arrow-9","label":"arrow-9","box":[487,346,7,64]}
+  ]
+}
