@@ -6,7 +6,8 @@
 
 import { detectElements, elementAtClick, parseViewBox } from './detectors/index.js';
 import { blendColors } from './lib/colors.js';
-import { generateLottie, downloadLottie } from './lib/lottie.js';
+import { svgToPng, downloadLottie } from './browser/export.js';
+import { generateLottie } from './lib/lottie.js';
 import {
     createPaths, getActivePath, addPath, forkPath, deletePath,
     selectPath, toggleElement, removeElementAt, clearActivePath
@@ -17,8 +18,8 @@ import { buildTimeline } from './lib/timeline.js';
 // State
 // =============================================================================
 
-/** @type {string|null} Base64-encoded original SVG for Lottie export */
-let svgBase64Clean = null;
+/** @type {string|null} Original SVG source, for export */
+let svgSource = null;
 
 /** @type {Object.<string, ElementInfo>} Map of element ID to element info */
 let svgElements = {};
@@ -333,7 +334,7 @@ function loadSVGSource(svgContent) {
 
     // Keep the original for export, but only once the file is known to be valid:
     // a rejected file must not replace the diagram that is still on screen
-    svgBase64Clean = btoa(unescape(encodeURIComponent(svgContent)));
+    svgSource = svgContent;
 
     sanitizeSvgNode(parsedRoot);
     svgContainer.replaceChildren(parsedRoot);
@@ -459,17 +460,16 @@ async function handleDownload() {
     downloadBtn.textContent = 'Converting...';
 
     try {
-        const lottieData = await generateLottie({
+        const background = await svgToPng(svgSource, Math.round(width), Math.round(height));
+        downloadLottie(generateLottie({
             stepMs: getStepMs(),
             fps: 30,
             width,
             height,
-            svgBase64: svgBase64Clean,
+            background,
             paths: pathState.paths,
             elements: svgElements
-        });
-
-        downloadLottie(lottieData);
+        }));
     } catch (err) {
         console.error('Lottie generation failed:', err);
         alert('Failed to generate Lottie file. See console for details.');
