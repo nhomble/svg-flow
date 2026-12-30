@@ -5,8 +5,12 @@
  */
 
 import { detectElements, elementAtClick, parseViewBox } from './detectors/index.js';
-import { blendColors, PATH_COLORS } from './lib/colors.js';
+import { blendColors } from './lib/colors.js';
 import { generateLottie, downloadLottie } from './lib/lottie.js';
+import {
+    createPaths, getActivePath, addPath, forkPath, deletePath,
+    selectPath, toggleElement, removeElementAt, clearActivePath
+} from './lib/paths.js';
 import { buildTimeline } from './lib/timeline.js';
 
 // =============================================================================
@@ -25,22 +29,8 @@ let isAnimating = false;
 /** @type {number|null} Currently scheduled animation timer ID */
 let animationTimer = null;
 
-/**
- * Animation path
- * @typedef {Object} AnimationPath
- * @property {number} id - Unique path identifier
- * @property {string} color - Hex color for this path
- * @property {string[]} elements - Element IDs in animation order
- */
-
-/** @type {AnimationPath[]} All animation paths */
-let paths = [{ id: 1, color: PATH_COLORS[0], elements: [] }];
-
-/** @type {number} Currently selected path ID */
-let activePathId = 1;
-
-/** @type {number} Next path ID to assign */
-let nextPathId = 2;
+/** @type {import('./lib/paths.js').PathState} Animation paths; change only through setPaths */
+let pathState = createPaths();
 
 // Pan state
 let isPanning = false;
@@ -90,102 +80,11 @@ function getStepMs() {
 // =============================================================================
 
 /**
- * Get the currently active animation path
- * @returns {AnimationPath|undefined}
+ * Replace the animation paths and redraw everything that shows them
+ * @param {import('./lib/paths.js').PathState} next
  */
-function getActivePath() {
-    return paths.find(p => p.id === activePathId);
-}
-
-/**
- * Get the next color from the palette for a new path
- * @returns {string} Hex color
- */
-function getNextColor() {
-    return PATH_COLORS[(nextPathId - 1) % PATH_COLORS.length];
-}
-
-/**
- * Toggle an element's presence in the active path
- * @param {string} id - Element ID
- */
-function toggleElement(id) {
-    const path = getActivePath();
-    if (!path) return;
-
-    const idx = path.elements.indexOf(id);
-    if (idx >= 0) {
-        path.elements.splice(idx, 1);
-    } else {
-        path.elements.push(id);
-    }
-    updatePath();
-}
-
-/**
- * Remove an element from the active path by index
- * @param {number} idx - Index in the path's element array
- */
-function removeFromPath(idx) {
-    const path = getActivePath();
-    if (path) {
-        path.elements.splice(idx, 1);
-        updatePath();
-    }
-}
-
-/**
- * Fork a new path starting from an element in the current path
- * @param {number} idx - Index of the element to fork from
- */
-function forkFromElement(idx) {
-    const path = getActivePath();
-    if (!path) return;
-
-    const elementId = path.elements[idx];
-    const newColor = getNextColor();
-
-    const newPath = {
-        id: nextPathId++,
-        color: newColor,
-        elements: [elementId]
-    };
-    paths.push(newPath);
-
-    activePathId = newPath.id;
-    renderPathTabs();
-    updatePath();
-}
-
-/**
- * Add a new empty animation path
- */
-function addNewPath() {
-    const newColor = getNextColor();
-    const newPath = {
-        id: nextPathId++,
-        color: newColor,
-        elements: []
-    };
-    paths.push(newPath);
-    activePathId = newPath.id;
-    renderPathTabs();
-    updatePath();
-}
-
-/**
- * Delete an animation path
- * @param {number} pathId - ID of path to delete
- */
-function deletePath(pathId) {
-    if (paths.length <= 1) return;
-
-    paths = paths.filter(p => p.id !== pathId);
-
-    if (activePathId === pathId) {
-        activePathId = paths[0].id;
-    }
-
+function setPaths(next) {
+    pathState = next;
     renderPathTabs();
     updatePath();
 }
@@ -198,9 +97,8 @@ function deletePath(pathId) {
  * Update the path list UI and SVG highlights
  */
 function updatePath() {
-    const path = getActivePath();
-    const elements = path ? path.elements : [];
-    const pathColor = path ? path.color : '#6c63ff';
+    const { paths } = pathState;
+    const { elements, color: pathColor } = getActivePath(pathState);
 
     // Update list with fork buttons
     pathList.innerHTML = '';
@@ -226,7 +124,7 @@ function updatePath() {
         forkBtn.textContent = 'fork';
         forkBtn.addEventListener('click', () => {
             if (isAnimating) return;
-            forkFromElement(i);
+            setPaths(forkPath(pathState, i));
         });
         li.appendChild(forkBtn);
 
@@ -235,7 +133,7 @@ function updatePath() {
         removeBtn.textContent = '×';
         removeBtn.addEventListener('click', () => {
             if (isAnimating) return;
-            removeFromPath(i);
+            setPaths(removeElementAt(pathState, i));
         });
         li.appendChild(removeBtn);
 
@@ -262,7 +160,7 @@ function updatePath() {
         const elInfo = svgElements[id];
         if (elInfo) {
             const blendedColor = blendColors(colors);
-            const isInActivePath = getActivePath()?.elements.includes(id);
+            const isInActivePath = elements.includes(id);
 
             elInfo.element.classList.add('selected');
             const width = isInActivePath ? '3px' : '2px';
@@ -281,8 +179,9 @@ function updatePath() {
  * Render the path tabs UI
  */
 function renderPathTabs() {
+    const { paths, activeId } = pathState;
     pathTabs.innerHTML = paths.map(p => `
-        <div class="path-tab ${p.id === activePathId ? 'active' : ''}" data-path-id="${p.id}">
+        <div class="path-tab ${p.id === activeId ? 'active' : ''}" data-path-id="${p.id}">
             <span class="color-dot" style="background: ${p.color}"></span>
             <span>Path ${p.id}</span>
             ${paths.length > 1 ? `<button class="delete-path" data-path-id="${p.id}">×</button>` : ''}
@@ -294,9 +193,7 @@ function renderPathTabs() {
         tab.addEventListener('click', (e) => {
             if (isAnimating) return;
             if (e.target.classList.contains('delete-path')) return;
-            activePathId = parseInt(tab.dataset.pathId);
-            renderPathTabs();
-            updatePath();
+            setPaths(selectPath(pathState, parseInt(tab.dataset.pathId)));
         });
     });
 
@@ -305,7 +202,7 @@ function renderPathTabs() {
         btn.addEventListener('click', (e) => {
             if (isAnimating) return;
             e.stopPropagation();
-            deletePath(parseInt(btn.dataset.pathId));
+            setPaths(deletePath(pathState, parseInt(btn.dataset.pathId)));
         });
     });
 
@@ -314,7 +211,7 @@ function renderPathTabs() {
     if (addBtn) {
         addBtn.addEventListener('click', () => {
             if (isAnimating) return;
-            addNewPath();
+            setPaths(addPath(pathState));
         });
     }
 }
@@ -461,12 +358,7 @@ function loadSVGSource(svgContent) {
     dropzone.style.display = 'none';
     workspace.classList.add('active');
 
-    // Reset paths
-    paths = [{ id: 1, color: PATH_COLORS[0], elements: [] }];
-    activePathId = 1;
-    nextPathId = 2;
-    renderPathTabs();
-    updatePath();
+    setPaths(createPaths());
 }
 
 // =============================================================================
@@ -479,7 +371,7 @@ function loadSVGSource(svgContent) {
 function startPreview() {
     if (isAnimating) return;
 
-    const timeline = buildTimeline(paths);
+    const timeline = buildTimeline(pathState.paths);
     if (timeline.length === 0) return;
 
     isAnimating = true;
@@ -573,7 +465,7 @@ async function handleDownload() {
             width,
             height,
             svgBase64: svgBase64Clean,
-            paths,
+            paths: pathState.paths,
             elements: svgElements
         });
 
@@ -648,7 +540,7 @@ loadNewBtn.addEventListener('click', () => {
 svgContainer.addEventListener('click', (e) => {
     if (isAnimating || dragged) return;
     const hit = elementAtClick(e, Object.values(svgElements));
-    if (hit) toggleElement(hit.id);
+    if (hit) setPaths(toggleElement(pathState, hit.id));
 });
 
 // Pan functionality
@@ -676,11 +568,7 @@ document.addEventListener('mouseup', () => {
 // Path controls
 clearPathBtn.addEventListener('click', () => {
     if (isAnimating) return;
-    const path = getActivePath();
-    if (path) {
-        path.elements = [];
-        updatePath();
-    }
+    setPaths(clearActivePath(pathState));
 });
 
 // Preview controls
