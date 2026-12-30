@@ -1,12 +1,15 @@
 name: Test
 
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
+  # Called by the deploy workflow, which covers pushes to main
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
@@ -17,5 +20,35 @@ jobs:
       with:
         node-version: 22
 
-    - name: Run tests
+    - name: Run unit tests
       run: npm test
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Install Chromium
+      run: npx playwright install --with-deps chromium
+
+    - name: Run browser tests
+      run: npm run test:e2e
+
+    - name: Keep screenshots and traces of failures
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: browser-test-results
+        path: test-results
+        retention-days: 7

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/**/*.test.js",
+    "test": "node --test \"test/**/*.test.js\"",
     "test:e2e": "playwright test",
     "test:e2e:watch": "playwright test --ui",
     "test:e2e:update-golden": "UPDATE_GOLDEN=1 playwright test golden"
