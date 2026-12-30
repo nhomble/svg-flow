@@ -331,8 +331,17 @@ export function elementAtClick(event, elements) {
     .map((e) => ({ e, rect: e.element.getBoundingClientRect() }))
     .filter(({ rect }) => containsPoint(rect, x, y));
   const inner = smallest(boxes)?.e ?? direct;
-  if (inner) return inner;
+  const near = arrowNear(x, y, ownerOf);
+  if (!near || !inner) return inner ?? near;
 
+  // Next to an arrow that lies inside the box, the arrow is meant; next to one that
+  // merely touches the box from outside, the box is
+  const box = inner.element.getBoundingClientRect();
+  const arrow = near.element.getBoundingClientRect();
+  return containsPoint(box, arrow.left, arrow.top) && containsPoint(box, arrow.right, arrow.bottom) ? near : inner;
+}
+
+function arrowNear(x, y, ownerOf) {
   // Lines can be thinner than a pixel, so look at every distance up to the limit
   for (let d = 1; d <= NEAR_PX; d++) {
     for (const [dx, dy] of [[-d, 0], [d, 0], [0, -d], [0, d]]) {
