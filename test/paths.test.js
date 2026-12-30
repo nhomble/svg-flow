@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createPaths, getActivePath, addPath, forkPath, deletePath,
-    selectPath, toggleElement, removeElementAt, clearActivePath
+    selectPath, toggleElement, removeElementAt, clearActivePath,
+    getHold, setHold, setRepeat, setTotalMs
 } from '../lib/paths.js';
 import { PATH_COLORS } from '../lib/colors.js';
 
@@ -11,9 +12,10 @@ const elements = (state) => getActivePath(state).elements;
 
 test('starts with one empty, active path', () => {
     assert.deepEqual(createPaths(), {
-        paths: [{ id: 1, color: PATH_COLORS[0], elements: [] }],
+        paths: [{ id: 1, color: PATH_COLORS[0], elements: [], holds: {}, repeat: 1 }],
         activeId: 1,
-        nextId: 2
+        nextId: 2,
+        totalMs: 3000
     });
 });
 
@@ -69,7 +71,30 @@ test('editing leaves the previous state untouched', () => {
     const before = withElements('a', 'b');
     const copy = structuredClone(before);
     for (const edit of [
-        (s) => toggleElement(s, 'c'), (s) => removeElementAt(s, 0), clearActivePath, addPath, (s) => forkPath(s, 0)
+        (s) => toggleElement(s, 'c'), (s) => removeElementAt(s, 0), clearActivePath, addPath, (s) => setHold(s, 'a', 3), (s) => setRepeat(s, 2), (s) => setTotalMs(s, 900), (s) => forkPath(s, 0)
     ]) edit(before);
     assert.deepEqual(before, copy);
+});
+
+test('holds belong to one element of one path, and go when it is removed', () => {
+    const held = setHold(withElements('a', 'b'), 'a', 3);
+    const holds = (state) => elements(state).map((id) => getHold(getActivePath(state), id));
+    assert.deepEqual(holds(held), [3, 1]);
+    assert.deepEqual(holds(forkPath(held, 0)), [1]);
+    assert.deepEqual(holds(toggleElement(toggleElement(held, 'a'), 'a')), [1, 1]);
+    assert.deepEqual(getActivePath(clearActivePath(held)).holds, {});
+});
+
+test('repeat belongs to one path, total time to all of them', () => {
+    const state = setTotalMs(setRepeat(addPath(setRepeat(createPaths(), 2)), 5), 4500);
+    assert.deepEqual(state.paths.map((p) => p.repeat), [2, 5]);
+    assert.equal(state.totalMs, 4500);
+    assert.equal(addPath(state).totalMs, 4500);
+});
+
+test('timing stays within limits, and nonsense is ignored', () => {
+    const state = withElements('a');
+    assert.deepEqual([0, 2.4, 999, NaN].map((n) => getHold(getActivePath(setHold(state, 'a', n)), 'a')), [1, 2, 20, 1]);
+    assert.deepEqual([0, 7, 999, NaN].map((n) => getActivePath(setRepeat(state, n)).repeat), [1, 7, 20, 1]);
+    assert.deepEqual([1, 1234, 1e9, NaN].map((n) => setTotalMs(state, n).totalMs), [500, 1234, 60_000, 3000]);
 });
